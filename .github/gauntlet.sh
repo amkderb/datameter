@@ -195,7 +195,12 @@ check "home today stat" "TODAY" "$OUT/01-home.xml"
 check "home per day stat" "PER DAY" "$OUT/01-home.xml"
 check "home bundles title" "BUNDLES" "$OUT/01-home.xml"
 check "home add bundle button" "+ 500 MB bundle (15 EGP)" "$OUT/01-home.xml"
-check "home top apps title" "TOP APPS" "$OUT/01-home.xml"
+# 1.2: the home is longer (today-vs-budget + forecast cards), so TOP APPS sits below the fold
+scroll_down
+sleep 1
+dump_ui 01-home-b
+check_any "home top apps title" "TOP APPS" "$OUT/01-home.xml" "$OUT/01-home-b.xml"
+scroll_top
 check "home synced" "synced" "$OUT/01-home.xml"
 check "home today budget" "TODAY vs DAILY BUDGET" "$OUT/01-home.xml"
 check "home forecast" "FORECAST · AT THIS PACE" "$OUT/01-home.xml"
@@ -223,8 +228,12 @@ scroll_top
 shot 03-home-demo 1
 dump_ui 03-home-demo
 check "demo banner" "DEMO DATA · sample numbers" "$OUT/03-home-demo.xml"
-check "demo top apps" "TOP APPS" "$OUT/03-home-demo.xml"
-check "demo youtube row" "YouTube" "$OUT/03-home-demo.xml"
+scroll_down
+sleep 1
+dump_ui 03-home-demo-b
+check_any "demo top apps" "TOP APPS" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml"
+check_any "demo youtube row" "YouTube" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml"
+scroll_top
 check "demo left stat" "LEFT" "$OUT/03-home-demo.xml"
 check "demo per day stat" "PER DAY" "$OUT/03-home-demo.xml"
 check "demo forecast" "FORECAST · AT THIS PACE" "$OUT/03-home-demo.xml"
