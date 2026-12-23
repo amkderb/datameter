@@ -128,10 +128,11 @@ class MeterApp(ctx: Context) {
         return (usedMobileMb() / t).toFloat()
     }
 
-    fun addBundle(mb: Int, cost: Int) {
+    fun addBundle(mb: Int, cost: Int, hours: Int = 0) {
         val now = System.currentTimeMillis()
         val c = cycle(now)
-        bundles = bundles + Bundle(now + bundles.size, mb, cost, now, c.end, c.key)
+        val exp = if (hours > 0) now + hours * 3600000L else c.end
+        bundles = bundles + Bundle(now + bundles.size, mb, cost, now, exp, c.key)
         bump()
     }
 

@@ -32,7 +32,7 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
     val sum = sorted.sumOf { it.bytes(mode) }.coerceAtLeast(1L)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("APPS", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
-        Text("Where your " + modeName(mode).lowercase() + " data goes this cycle", color = C.Muted, fontSize = 12.sp)
+        Text(when (mode) { 0 -> "Where your mobile data goes this cycle"; 1 -> "Where your wi-fi data goes this cycle"; else -> "Where all your data goes this cycle" }, color = C.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         SegTabs(mode, onMode)
         Spacer(Modifier.height(10.dp))
@@ -52,7 +52,7 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
             DCard(accent = C.Gold) {
                 Text("BIGGEST: " + top.name.uppercase(), color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(2.dp))
-                Text(fmtMb(top.bytes(mode) / 1048576.0) + " · " + ((top.bytes(mode) * 100.0 / sum).roundToInt()) + "% of " + modeName(mode).lowercase(), color = C.Text, fontSize = 13.sp)
+                Text(fmtMb(top.bytes(mode) / 1048576.0) + " · " + ((top.bytes(mode) * 100.0 / sum).roundToInt()) + (when (mode) { 0 -> "% of mobile"; 1 -> "% of wi-fi"; else -> "% of all data" }), color = C.Text, fontSize = 13.sp)
             }
             Spacer(Modifier.height(10.dp))
             DCard {

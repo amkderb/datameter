@@ -154,6 +154,11 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                     scope.launch { app.refreshNow() }
                 }
                 Spacer(Modifier.height(6.dp))
+                PGhostButton("+ 500 MB · 24h only (15 EGP)", C.Gold, Modifier.fillMaxWidth()) {
+                    app.addBundle(500, 15, 24)
+                    scope.launch { app.refreshNow() }
+                }
+                Spacer(Modifier.height(6.dp))
                 Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + app.bundleMb(now) + " MB bundles)", color = C.Muted, fontSize = 11.sp)
             }
         }

@@ -197,93 +197,101 @@ check "home bundles title" "BUNDLES" "$OUT/01-home.xml"
 check "home add bundle button" "+ 500 MB bundle (15 EGP)" "$OUT/01-home.xml"
 check "home top apps title" "TOP APPS" "$OUT/01-home.xml"
 
-# ---------- 2. load demo data (emulator has no real usage) ----------
+# ---------- 2. demo mode through the Demo data switch ----------
+tap_text "MORE" exact || true
+sleep 3
+dump_ui 02-more
+check "more plan" "PLAN" "$OUT/02-more.xml"
+check "more quota label" "MONTHLY QUOTA (MB)" "$OUT/02-more.xml"
+check "more renew label" "RENEWS ON DAY (1-28)" "$OUT/02-more.xml"
+check "more save plan" "SAVE PLAN" "$OUT/02-more.xml"
+check "more demo toggle" "Demo data" "$OUT/02-more.xml"
 scroll_down
 sleep 1
-dump_ui 01-home-b
-if ! tap_text "USE DEMO DATA" exact; then
+if ! tap_text "Demo data" exact; then
   scroll_top
-  tap_scroll "USE DEMO DATA" 5 || true
+  tap_scroll "Demo data" 4 || true
 fi
+sleep 3
+dump_ui 02-more-demo-on
+tap_text "METER" exact || true
 sleep 4
 scroll_top
-shot 02-home-demo 1
-dump_ui 02-home-demo
-check "demo banner" "DEMO DATA · sample numbers" "$OUT/02-home-demo.xml"
-check "demo left stat" "LEFT" "$OUT/02-home-demo.xml"
-check "demo today stat" "TODAY" "$OUT/02-home-demo.xml"
-check "demo per day stat" "PER DAY" "$OUT/02-home-demo.xml"
-check "demo add bundle button" "+ 500 MB bundle (15 EGP)" "$OUT/02-home-demo.xml"
+shot 03-home-demo 1
+dump_ui 03-home-demo
+check "demo banner" "DEMO DATA · sample numbers" "$OUT/03-home-demo.xml"
+check "demo top apps" "TOP APPS" "$OUT/03-home-demo.xml"
+check "demo youtube row" "YouTube" "$OUT/03-home-demo.xml"
+check "demo left stat" "LEFT" "$OUT/03-home-demo.xml"
+check "demo per day stat" "PER DAY" "$OUT/03-home-demo.xml"
 
 # ---------- 3. add a bundle ----------
 tap_scroll "+ 500 MB bundle (15 EGP)" 4 || true
 sleep 3
-dump_ui 03-bundle
-check_any "bundle row added" "500 MB · 15 EGP" "$OUT/03-bundle.xml" "$OUT/02-home-demo.xml"
+dump_ui 04-bundle
+check_any "bundle row added" "500 MB · 15 EGP" "$OUT/04-bundle.xml" "$OUT/03-home-demo.xml"
 scroll_down
-dump_ui 03-bundle-b
-check_any "bundle row added scrolled" "500 MB · 15 EGP" "$OUT/03-bundle.xml" "$OUT/03-bundle-b.xml"
-check_any "bundle remove button" "REMOVE" "$OUT/03-bundle.xml" "$OUT/03-bundle-b.xml"
-shot 03-bundle-shot 1
+sleep 1
+dump_ui 04-bundle-b
+check_any "bundle row added scrolled" "500 MB · 15 EGP" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
+check_any "bundle 24h button" "+ 500 MB · 24h only (15 EGP)" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
+check_any "bundle remove button" "REMOVE" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
+shot 04-bundle-shot 1
 scroll_top
 
 # ---------- 4. WI-FI tab ----------
 tap_text "WI-FI" exact || true
 sleep 2
-dump_ui 04-wifi
-check "wifi heading" "WI-FI THIS CYCLE" "$OUT/04-wifi.xml"
-check "wifi note" "doesn't count toward" "$OUT/04-wifi.xml"
-shot 04-wifi-shot 1
+dump_ui 05-wifi
+check "wifi heading" "WI-FI THIS CYCLE" "$OUT/05-wifi.xml"
+check "wifi note" "doesn't count toward" "$OUT/05-wifi.xml"
+shot 05-wifi-shot 1
 
 # ---------- 5. BOTH tab ----------
 tap_text "BOTH" exact || true
 sleep 2
-dump_ui 05-both
-check "both heading" "COMBINED THIS CYCLE" "$OUT/05-both.xml"
-check "both mobile stat" "MOBILE" "$OUT/05-both.xml"
-check "both wifi stat" "WI-FI" "$OUT/05-both.xml"
-shot 05-both-shot 1
+dump_ui 06-both
+check "both heading" "COMBINED THIS CYCLE" "$OUT/06-both.xml"
+check "both mobile stat" "MOBILE" "$OUT/06-both.xml"
+check "both wifi stat" "WI-FI" "$OUT/06-both.xml"
+shot 06-both-shot 1
 
 # ---------- 6. APPS ----------
 tap_text "APPS" exact || true
 sleep 3
-dump_ui 06-apps
-check "apps title" "APPS" "$OUT/06-apps.xml"
-check "apps biggest" "BIGGEST: YOUTUBE" "$OUT/06-apps.xml"
-check "apps youtube" "YouTube" "$OUT/06-apps.xml"
-check "apps chrome" "Chrome" "$OUT/06-apps.xml"
-shot 06-apps-shot 1
+dump_ui 07-apps
+check "apps title" "APPS" "$OUT/07-apps.xml"
+check "apps biggest" "BIGGEST: YOUTUBE" "$OUT/07-apps.xml"
+check "apps youtube" "YouTube" "$OUT/07-apps.xml"
+check "apps chrome" "Chrome" "$OUT/07-apps.xml"
+shot 07-apps-shot 1
 
 # ---------- 7. HISTORY ----------
 tap_text "HISTORY" exact || true
 sleep 3
-dump_ui 07-history
-check "history title" "HISTORY" "$OUT/07-history.xml"
-check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/07-history.xml"
-check "history six" "LAST 6 CYCLES" "$OUT/07-history.xml"
-shot 07-history-shot 1
+dump_ui 08-history
+check "history title" "HISTORY" "$OUT/08-history.xml"
+check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/08-history.xml"
+check "history six" "LAST 6 CYCLES" "$OUT/08-history.xml"
+shot 08-history-shot 1
 
 # ---------- 8. MORE / settings ----------
 tap_text "MORE" exact || true
 sleep 2
-dump_ui 08-more
-check "more plan" "PLAN" "$OUT/08-more.xml"
-check "more quota label" "MONTHLY QUOTA (MB)" "$OUT/08-more.xml"
-check "more renew label" "RENEWS ON DAY (1-28)" "$OUT/08-more.xml"
-check "more save plan" "SAVE PLAN" "$OUT/08-more.xml"
-check "more live toggle" "Live notification" "$OUT/08-more.xml"
-check "more demo toggle" "Demo data" "$OUT/08-more.xml"
+scroll_top
+dump_ui 09-more
+check "more live toggle" "Live notification" "$OUT/09-more.xml"
 scroll_down
-dump_ui 08-more-b
-check_any "more permissions" "PERMISSIONS" "$OUT/08-more.xml" "$OUT/08-more-b.xml"
+dump_ui 09-more-b
+check_any "more permissions" "PERMISSIONS" "$OUT/09-more.xml" "$OUT/09-more-b.xml"
 scroll_down
-dump_ui 08-more-c
+dump_ui 09-more-c
 scroll_down
-dump_ui 08-more-d
-check_any "more export" "EXPORT CSV" "$OUT/08-more-c.xml" "$OUT/08-more-d.xml" "$OUT/08-more-b.xml"
-check_any "more ask pally" "ASK PALLY ABOUT MY DATA" "$OUT/08-more-c.xml" "$OUT/08-more-d.xml" "$OUT/08-more-b.xml"
-check_any "more tips button" "WHAT USES DATA" "$OUT/08-more-c.xml" "$OUT/08-more-d.xml"
-check_any "more about version" "DATA METER v1.0" "$OUT/08-more-c.xml" "$OUT/08-more-d.xml"
+dump_ui 09-more-d
+check_any "more export" "EXPORT CSV" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml" "$OUT/09-more-b.xml"
+check_any "more ask pally" "ASK PALLY ABOUT MY DATA" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml" "$OUT/09-more-b.xml"
+check_any "more tips button" "WHAT USES DATA" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml"
+check_any "more about version" "DATA METER v1.1" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml"
 
 # ---------- 9. export CSV writes a file ----------
 scroll_top
@@ -292,9 +300,9 @@ sleep 2
 adb shell ls /sdcard/Android/data/$PKG/files/exports 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
 if [ ! -s "$OUT/export_ls.txt" ]; then adb shell run-as $PKG ls files/exports 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true; fi
 if grep -qi "datameter-usage" "$OUT/export_ls.txt"; then echo "csv file written: YES" >> "$OUT/checks.txt"; else echo "csv file written: NO" >> "$OUT/checks.txt"; fi
-dump_ui 09-exported
-check "export message" "Saved CSV:" "$OUT/09-exported.xml" || true
-shot 09-export-shot 1
+dump_ui 10-exported
+check "export message" "Saved CSV:" "$OUT/10-exported.xml" || true
+shot 10-export-shot 1
 
 # ---------- 10. tips screen ----------
 scroll_down
@@ -307,11 +315,11 @@ else
   tap_text "WHAT USES DATA" exact || true
   sleep 2
 fi
-dump_ui 10-tips
-check "tips title" "WHAT USES DATA" "$OUT/10-tips.xml"
-check "tips video tip" "Video is the biggest eater" "$OUT/10-tips.xml"
-check "tips back button" "← BACK" "$OUT/10-tips.xml"
-shot 10-tips-shot 1
+dump_ui 11-tips
+check "tips title" "WHAT USES DATA" "$OUT/11-tips.xml"
+check "tips video tip" "Video is the biggest eater" "$OUT/11-tips.xml"
+check "tips back button" "← BACK" "$OUT/11-tips.xml"
+shot 11-tips-shot 1
 tap_text "← BACK" exact || true
 sleep 2
 
@@ -325,21 +333,22 @@ if [ -s "$OUT/widget.txt" ]; then echo "widget provider registered: YES" >> "$OU
 adb shell am force-stop "$PKG" || true
 adb shell appops set "$PKG" android:get_usage_stats default || true
 adb shell pm clear "$PKG" > /dev/null 2>&1 || true
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1 || true
 sleep 1
 launch
 sleep 4
-shot 11-access 1
-dump_ui 11-access
-check "access title" "DATA METER" "$OUT/11-access.xml"
-check "access permission card" "ONE PERMISSION TO START" "$OUT/11-access.xml"
-check "access open button" "OPEN USAGE ACCESS" "$OUT/11-access.xml"
-check "access check button" "CHECK AGAIN" "$OUT/11-access.xml"
-check "access demo button" "TRY WITH DEMO DATA" "$OUT/11-access.xml"
+shot 12-access 1
+dump_ui 12-access
+check "access title" "DATA METER" "$OUT/12-access.xml"
+check "access permission card" "ONE PERMISSION TO START" "$OUT/12-access.xml"
+check "access open button" "OPEN USAGE ACCESS" "$OUT/12-access.xml"
+check "access check button" "CHECK AGAIN" "$OUT/12-access.xml"
+check "access demo button" "TRY WITH DEMO DATA" "$OUT/12-access.xml"
 tap_text "TRY WITH DEMO DATA" exact || true
 sleep 4
-dump_ui 12-access-demo
-check "access demo opens app" "DEMO DATA · sample numbers" "$OUT/12-access-demo.xml"
-shot 12-access-demo-shot 1
+dump_ui 13-access-demo
+check "access demo opens app" "DEMO DATA · sample numbers" "$OUT/13-access-demo.xml"
+shot 13-access-demo-shot 1
 
 # ---------- logs ----------
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true

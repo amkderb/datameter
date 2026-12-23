@@ -69,15 +69,25 @@ object UsageRepo {
 
     private fun labelFor(ctx: Context, uid: Int, pkg: String): String {
         val pm = ctx.packageManager
-        if (pkg.isNotEmpty()) {
-            try {
-                val ai = pm.getApplicationInfo(pkg, 0)
-                val lbl = pm.getApplicationLabel(ai).toString()
-                if (lbl.isNotBlank()) return lbl
-            } catch (_: Throwable) {
-            }
-            return pkg.substringAfterLast('.').ifBlank { pkg }
+        val noUid = if (pkg.startsWith("android.uid.")) pkg.removePrefix("android.uid.") else pkg
+        val base = noUid.substringBefore(':')
+        when (base) {
+            "networkstack" -> return "Network Stack"
+            "shared" -> return "Google Play Services"
+            "android" -> return "Android System"
+            "com.android.phone" -> return "Phone Services"
         }
+        for (cand in listOf(noUid, base)) {
+            if (cand.isNotEmpty() && !cand.contains(':')) {
+                try {
+                    val ai = pm.getApplicationInfo(cand, 0)
+                    val lbl = pm.getApplicationLabel(ai).toString()
+                    if (lbl.isNotBlank()) return lbl
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (base.isNotEmpty()) return base.substringAfterLast('.').ifBlank { base }
         return when (uid) {
             0 -> "Kernel"
             1000 -> "Android System"
