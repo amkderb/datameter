@@ -61,7 +61,8 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("DATA METER", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
-                Text(cycleLabel(c) + " · " + dLeft + " days left", color = C.Muted, fontSize = 12.sp)
+                val synced = if (app.refreshedAt > 0L) " · synced " + fmtTime(app.refreshedAt) else ""
+                Text(cycleLabel(c) + " · " + dLeft + " days left" + synced, color = C.Muted, fontSize = 12.sp)
             }
             PGhostButton(if (app.refreshing) "…" else "SYNC", C.Mint) { scope.launch { app.refreshNow() } }
         }
@@ -108,6 +109,8 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                     AlertPill("80%", pct >= 0.8f, Modifier.weight(1f))
                     AlertPill("90%", pct >= 0.9f, Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(10.dp))
+                BudgetBar(todayMb, budget)
             }
 
             if (over || fast) {
@@ -131,6 +134,27 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
             }
 
             Spacer(Modifier.height(10.dp))
+            val fc = forecast(usedMb, totalQuota.toDouble(), c, now)
+            val ro = fc.runOutAt
+            DCard(accent = if (ro != null) C.Orange else C.Mint) {
+                SectionTitle("FORECAST · AT THIS PACE", fmtMb(fc.paceMbPerDay) + "/day")
+                val elapsedMs = now - c.start
+                if (elapsedMs < 12L * 3600000L) {
+                    Text("Reading the first day of this cycle. The forecast shows once there is half a day of numbers.", color = C.Muted, fontSize = 12.sp)
+                } else if (over) {
+                    Text("You already used the whole quota this cycle. A bundle adds data right away.", color = C.Text, fontSize = 13.sp)
+                } else if (ro != null) {
+                    Text("You'll run out on " + fmtDay(ro) + ", " + daysBefore(c.end, ro) + " days before renewal", color = C.Orange, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("Projected " + fmtMb(fc.projectedCycleMb) + " by " + fmtDateShort(c.end - 60000L) + " on your " + fmtMb(totalQuota.toDouble()) + " quota. Safe pace is " + fmtMb(budget) + " a day.", color = C.Muted, fontSize = 12.sp)
+                } else {
+                    Text("You'll finish the cycle with " + fmtMb(max(0.0, totalQuota - fc.projectedCycleMb)) + " to spare", color = C.Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("At this pace: " + fmtMb(fc.projectedCycleMb) + " of " + fmtMb(totalQuota.toDouble()) + " by " + fmtDateShort(c.end - 60000L) + ". Safe pace is " + fmtMb(budget) + " a day.", color = C.Muted, fontSize = 12.sp)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
             DCard(accent = C.Emerald) {
                 SectionTitle("BUNDLES", "plan " + app.quotaMb + " MB")
                 val active = app.activeBundles(now)
@@ -141,7 +165,8 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(b.mb.toString() + " MB · " + b.cost + " EGP", color = C.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
-                        Text("expires " + fmtDateShort(b.expiresAt), color = C.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        val expLabel = if (b.expiresAt > 0L && b.expiresAt - now < 48L * 3600000L) "expires " + fmtDateTimeShort(b.expiresAt) else "expires " + fmtDateShort(b.expiresAt)
+                        Text(expLabel, color = C.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text("REMOVE", color = C.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                             app.removeBundle(b.id)
                             scope.launch { app.refreshNow() }
@@ -202,7 +227,9 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 val top = sorted.take(5)
                 for (i in top.indices) {
                     val a = top[i]
-                    BarRow(a.name, fmtMb(a.bytes(mode) / 1048576.0), a.bytes(mode).toFloat() / sum.toFloat(), C.AppColors[i % C.AppColors.size], a.pkg)
+                    val lim = app.appLimits[a.pkg]
+                    val sub = if (lim != null) "alert at " + lim + " MB" else a.pkg
+                    BarRow(a.name, fmtMb(a.bytes(mode) / 1048576.0), a.bytes(mode).toFloat() / sum.toFloat(), C.AppColors[i % C.AppColors.size], sub)
                 }
                 if (sorted.size > 5) {
                     Spacer(Modifier.height(4.dp))

@@ -22,6 +22,7 @@ class MeterApp(ctx: Context) {
     var bundles by mutableStateOf<List<Bundle>>(emptyList())
     var daily by mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap())
     var alertsFired by mutableStateOf<Set<String>>(emptySet())
+    var appLimits by mutableStateOf<Map<String, Int>>(emptyMap())
     var mobileBytes by mutableStateOf(0L)
     var wifiBytes by mutableStateOf(0L)
     var todayMobile by mutableStateOf(0L)
@@ -68,6 +69,17 @@ class MeterApp(ctx: Context) {
         val aa = o.optJSONArray("alerts") ?: JSONArray()
         for (i in 0 until aa.length()) af.add(aa.optString(i))
         alertsFired = af
+        val al = HashMap<String, Int>()
+        val lo = o.optJSONObject("appLimits")
+        if (lo != null) {
+            val it = lo.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val v = lo.optInt(k, 0)
+                if (v > 0) al[k] = v
+            }
+        }
+        appLimits = al
     }
 
     fun stateJson(): JSONObject {
@@ -85,6 +97,9 @@ class MeterApp(ctx: Context) {
         val aa = JSONArray()
         for (a in alertsFired) aa.put(a)
         o.put("alerts", aa)
+        val lo = JSONObject()
+        for ((k, v) in appLimits) lo.put(k, v)
+        o.put("appLimits", lo)
         return o
     }
 
@@ -138,6 +153,17 @@ class MeterApp(ctx: Context) {
 
     fun removeBundle(id: Long) {
         bundles = bundles.filter { it.id != id }
+        bump()
+    }
+
+    fun setAppLimit(pkg: String, mb: Int) {
+        if (pkg.isEmpty() || mb <= 0) return
+        appLimits = appLimits + (pkg to mb.coerceIn(1, 1000000))
+        bump()
+    }
+
+    fun removeAppLimit(pkg: String) {
+        appLimits = appLimits - pkg
         bump()
     }
 
@@ -264,6 +290,26 @@ class MeterApp(ctx: Context) {
             changed = true
             Notifier.alert(appCtx, "Burning data fast", "Today: " + fmtMb(todayMb) + " vs your " + fmtMb(budget) + " daily budget. Slow down or add a bundle.", 300)
         }
+        if (used < total) {
+            val f = forecast(used, total, c, now)
+            val ro = f.runOutAt
+            val roKey = c.key + "_runout"
+            if (ro != null && f.early && !fired.contains(roKey)) {
+                fired.add(roKey)
+                changed = true
+                Notifier.alert(appCtx, "Data Meter: running out early", "At this pace you'll finish your " + fmtMb(total) + " around " + fmtDay(ro) + ", " + daysBefore(c.end, ro) + " days before renewal. Keep under " + fmtMb(budget) + " a day to make it last.", 400)
+            }
+        }
+        for ((pkg, lim) in appLimits) {
+            val au = apps.firstOrNull { it.pkg == pkg } ?: continue
+            val appMb = au.mobile / 1048576.0
+            val aKey = c.key + "_app_" + pkg
+            if (lim > 0 && appMb >= lim && !fired.contains(aKey)) {
+                fired.add(aKey)
+                changed = true
+                Notifier.alert(appCtx, "Data Meter: " + au.name + " hit " + lim + " MB", au.name + " used " + fmtMb(appMb) + " of mobile data this cycle, past the " + lim + " MB limit you set for it.", 500 + (pkg.hashCode() and 0xff))
+            }
+        }
         if (changed) alertsFired = fired
     }
 
@@ -276,10 +322,13 @@ class MeterApp(ctx: Context) {
         appCtx.getSharedPreferences("datameter_snap", Context.MODE_PRIVATE).edit()
             .putString("left", fmtMb(left))
             .putString("budget", fmtMb(budget))
+            .putString("today", fmtMb(todayMobile / 1048576.0))
             .putString("pct", "$pct%")
             .putInt("bar", pct.coerceIn(0, 100))
             .putString("cycle", cycleLabel(c))
             .putString("mode", if (demo) "DEMO" else "LIVE")
+            .putString("at", fmtTime(now))
             .apply()
+        MeterTile.refresh(appCtx)
     }
 }

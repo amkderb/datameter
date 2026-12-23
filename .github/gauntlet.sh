@@ -196,6 +196,9 @@ check "home per day stat" "PER DAY" "$OUT/01-home.xml"
 check "home bundles title" "BUNDLES" "$OUT/01-home.xml"
 check "home add bundle button" "+ 500 MB bundle (15 EGP)" "$OUT/01-home.xml"
 check "home top apps title" "TOP APPS" "$OUT/01-home.xml"
+check "home synced" "synced" "$OUT/01-home.xml"
+check "home today budget" "TODAY vs DAILY BUDGET" "$OUT/01-home.xml"
+check "home forecast" "FORECAST · AT THIS PACE" "$OUT/01-home.xml"
 
 # ---------- 2. demo mode through the Demo data switch ----------
 tap_text "MORE" exact || true
@@ -224,6 +227,8 @@ check "demo top apps" "TOP APPS" "$OUT/03-home-demo.xml"
 check "demo youtube row" "YouTube" "$OUT/03-home-demo.xml"
 check "demo left stat" "LEFT" "$OUT/03-home-demo.xml"
 check "demo per day stat" "PER DAY" "$OUT/03-home-demo.xml"
+check "demo forecast" "FORECAST · AT THIS PACE" "$OUT/03-home-demo.xml"
+check "demo today budget" "TODAY vs DAILY BUDGET" "$OUT/03-home-demo.xml"
 
 # ---------- 3. add a bundle ----------
 tap_scroll "+ 500 MB bundle (15 EGP)" 4 || true
@@ -264,7 +269,22 @@ check "apps title" "APPS" "$OUT/07-apps.xml"
 check "apps biggest" "BIGGEST: YOUTUBE" "$OUT/07-apps.xml"
 check "apps youtube" "YouTube" "$OUT/07-apps.xml"
 check "apps chrome" "Chrome" "$OUT/07-apps.xml"
+check "apps alert button" "SET ALERT LIMIT" "$OUT/07-apps.xml"
 shot 07-apps-shot 1
+# 1.2: per-app alert limit dialog
+tap_text "SET ALERT LIMIT" exact || true
+sleep 2
+dump_ui 07-apps-limit-dialog
+check "limit dialog title" "ALERT FOR YOUTUBE" "$OUT/07-apps-limit-dialog.xml"
+check "limit dialog field" "LIMIT (MB)" "$OUT/07-apps-limit-dialog.xml"
+tap_text "SET" exact || true
+sleep 3
+dump_ui 07-apps-limit-set
+check_any "app limit set row" "EDIT LIMIT · 100 MB" "$OUT/07-apps-limit-set.xml" "$OUT/07-apps.xml"
+check_any "app limit shown in row" "alert at 100 MB" "$OUT/07-apps-limit-set.xml" "$OUT/07-apps.xml"
+shot 07-apps-limit-shot 1
+adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: YouTube hit 100 MB" > "$OUT/appnotif.txt" || true
+if [ -s "$OUT/appnotif.txt" ]; then echo "app limit alert fired: YES" >> "$OUT/checks.txt"; else echo "app limit alert fired: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- 7. HISTORY ----------
 tap_text "HISTORY" exact || true
@@ -273,7 +293,17 @@ dump_ui 08-history
 check "history title" "HISTORY" "$OUT/08-history.xml"
 check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/08-history.xml"
 check "history six" "LAST 6 CYCLES" "$OUT/08-history.xml"
+check "history seven day" "Last 7 days" "$OUT/08-history.xml"
+check "history quota compare" "of 750 MB plan" "$OUT/08-history.xml"
 shot 08-history-shot 1
+# 1.2: daily chart network toggle
+tap_text "WI-FI" exact || true
+sleep 2
+dump_ui 08-history-wifi
+check "history wifi chart" "THIS CYCLE · DAILY WI-FI MB" "$OUT/08-history-wifi.xml"
+shot 08-history-wifi-shot 1
+tap_text "MOBILE" exact || true
+sleep 1
 
 # ---------- 8. MORE / settings ----------
 tap_text "MORE" exact || true
@@ -291,7 +321,9 @@ dump_ui 09-more-d
 check_any "more export" "EXPORT CSV" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml" "$OUT/09-more-b.xml"
 check_any "more ask pally" "ASK PALLY ABOUT MY DATA" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml" "$OUT/09-more-b.xml"
 check_any "more tips button" "WHAT USES DATA" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml"
-check_any "more about version" "DATA METER v1.1" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml"
+check_any "more about version" "DATA METER v1.2" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml" "$OUT/09-more-b.xml"
+check_any "more apps csv" "APPS CSV" "$OUT/09-more-b.xml" "$OUT/09-more-c.xml" "$OUT/09-more-d.xml"
+check_any "more tile tip" "Quick Settings" "$OUT/09-more.xml" "$OUT/09-more-b.xml"
 
 # ---------- 9. export CSV writes a file ----------
 scroll_top
@@ -328,6 +360,8 @@ adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter" > "
 if [ -s "$OUT/notif.txt" ]; then echo "live notification present: YES" >> "$OUT/checks.txt"; else echo "live notification present: NO" >> "$OUT/checks.txt"; fi
 adb shell dumpsys appwidget 2>/dev/null | grep -F "$PKG" > "$OUT/widget.txt" || true
 if [ -s "$OUT/widget.txt" ]; then echo "widget provider registered: YES" >> "$OUT/checks.txt"; else echo "widget provider registered: NO" >> "$OUT/checks.txt"; fi
+adb shell dumpsys package "$PKG" 2>/dev/null | grep -F "MeterTile" > "$OUT/tile.txt" || true
+if [ -s "$OUT/tile.txt" ]; then echo "tile service registered: YES" >> "$OUT/checks.txt"; else echo "tile service registered: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- 12. usage access onboarding screen ----------
 adb shell am force-stop "$PKG" || true

@@ -26,6 +26,29 @@ object Exports {
         }
     }
 
+    fun exportAppsCsv(app: MeterApp): File? {
+        return try {
+            val f = File(dir(app.appCtx), "datameter-apps-" + dayKey(System.currentTimeMillis()) + ".csv")
+            val sb = StringBuilder("app,package,mobile_mb,wifi_mb,total_mb\n")
+            val sorted = app.apps.sortedByDescending { it.mobile + it.wifi }
+            for (a in sorted) {
+                sb.append(csv(a.name)).append(',')
+                    .append(csv(a.pkg)).append(',')
+                    .append(String.format(Locale.US, "%.2f", a.mobile / 1048576.0)).append(',')
+                    .append(String.format(Locale.US, "%.2f", a.wifi / 1048576.0)).append(',')
+                    .append(String.format(Locale.US, "%.2f", (a.mobile + a.wifi) / 1048576.0)).append('\n')
+            }
+            f.writeText(sb.toString())
+            f
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun csv(s: String): String {
+        return if (s.contains(',') || s.contains('"')) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    }
+
     fun exportBackup(app: MeterApp): File? {
         return try {
             val f = File(dir(app.appCtx), "datameter-backup-" + dayKey(System.currentTimeMillis()) + ".json")

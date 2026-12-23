@@ -29,6 +29,12 @@ fun fmtBytes(b: Long): String = fmtMb(b / 1048576.0)
 
 fun fmtDateShort(ms: Long): String = SimpleDateFormat("d MMM", Locale.US).format(Date(ms))
 
+fun fmtDay(ms: Long): String = SimpleDateFormat("EEE d MMM", Locale.US).format(Date(ms))
+
+fun fmtTime(ms: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
+
+fun fmtDateTimeShort(ms: Long): String = SimpleDateFormat("d MMM HH:mm", Locale.US).format(Date(ms))
+
 fun cycleFor(now: Long, renewDay: Int): Cycle {
     val d = renewDay.coerceIn(1, 28)
     val cal = Calendar.getInstance()
@@ -100,4 +106,46 @@ fun modeName(mode: Int): String = when (mode) {
     0 -> "MOBILE"
     1 -> "WI-FI"
     else -> "BOTH"
+}
+
+data class Forecast(
+    val paceMbPerDay: Double,
+    val projectedCycleMb: Double,
+    val runOutAt: Long?,
+    val daysToRunOut: Double,
+    val early: Boolean
+)
+
+fun cycleDays(c: Cycle): Double = ((c.end - c.start).coerceAtLeast(86400000L)) / 86400000.0
+
+fun forecast(usedMb: Double, totalMb: Double, c: Cycle, now: Long): Forecast {
+    val cycDays = cycleDays(c)
+    val elapsed = ((now - c.start) / 86400000.0).coerceIn(1.0, cycDays)
+    val pace = if (usedMb > 0.0) usedMb / elapsed else 0.0
+    val projected = pace * cycDays
+    val left = totalMb - usedMb
+    var runOut: Long? = null
+    var dtr = 0.0
+    var early = false
+    if (pace > 0.001 && left > 0.0) {
+        dtr = left / pace
+        val t = now + (dtr * 86400000.0).toLong()
+        if (t < c.end) {
+            runOut = t
+            early = t < c.end - 86400000L
+        }
+    }
+    return Forecast(pace, projected, runOut, dtr, early)
+}
+
+fun daysBefore(end: Long, t: Long): Int = ceil((end - t) / 86400000.0).toInt().coerceAtLeast(0)
+
+fun dailyMb(daily: Map<String, Pair<Long, Long>>, key: String, mode: Int): Double {
+    val v = daily[key] ?: return 0.0
+    val b = when (mode) {
+        0 -> v.first
+        1 -> v.second
+        else -> v.first + v.second
+    }
+    return b / 1048576.0
 }

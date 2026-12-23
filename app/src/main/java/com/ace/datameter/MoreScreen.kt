@@ -99,7 +99,9 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
                 app.toggleDemo(v)
                 scope.launch { app.refreshNow() }
             }
-            Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, and when today's usage is over your daily budget.", color = C.Muted, fontSize = 11.sp)
+            Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, when today's usage is over your daily budget, when the pace says you'll run out early, and for any per-app limit you set.", color = C.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("Tip: add Data Meter to your Quick Settings panel (pull down twice, edit tiles) for a percent-left tile that opens the app.", color = C.Muted, fontSize = 11.sp)
         }
 
         Spacer(Modifier.height(10.dp))
@@ -163,6 +165,18 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
                     if (f != null) Exports.shareFile(ctx, f, "application/json")
                 }
                 PGhostButton("RESTORE BACKUP", C.Mint, Modifier.weight(1f)) { showRestore = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PGhostButton("APPS CSV", C.Cyan, Modifier.weight(1f)) {
+                    val f = Exports.exportAppsCsv(app)
+                    app.exportMsg = if (f != null) "Saved apps CSV: " + f.name else "Export failed"
+                    app.rev += 1
+                }
+                PGhostButton("SHARE APPS CSV", C.Cyan, Modifier.weight(1f)) {
+                    val f = Exports.exportAppsCsv(app)
+                    if (f != null) Exports.shareFile(ctx, f, "text/csv")
+                }
             }
             Spacer(Modifier.height(8.dp))
             PGhostButton("ASK PALLY ABOUT MY DATA", C.Gold, Modifier.fillMaxWidth()) {

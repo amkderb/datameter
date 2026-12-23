@@ -287,3 +287,34 @@ fun gaugeColor(pct: Float): Color = when {
     pct >= 0.8f -> C.Gold
     else -> C.Emerald
 }
+
+@Composable
+fun BudgetBar(todayMb: Double, budgetMb: Double, modifier: Modifier = Modifier) {
+    val safe = budgetMb.coerceAtLeast(0.1)
+    val frac = (todayMb / safe).toFloat()
+    val over = todayMb > budgetMb
+    val col = when {
+        frac >= 1f -> C.Danger
+        frac >= 0.8f -> C.Orange
+        else -> C.Mint
+    }
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("TODAY vs DAILY BUDGET", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text(
+                if (over) "over by " + fmtMb(todayMb - budgetMb) else fmtMb(budgetMb - todayMb) + " left today",
+                color = if (over) C.Danger else C.Mint,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.Bg2)) {
+            if (frac > 0f) {
+                Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(col))
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(fmtMb(todayMb) + " of " + fmtMb(budgetMb) + " today", color = C.Dim, fontSize = 10.sp)
+    }
+}
