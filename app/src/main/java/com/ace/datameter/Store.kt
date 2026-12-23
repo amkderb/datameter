@@ -1,0 +1,284 @@
+package com.ace.datameter
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+
+class MeterApp(ctx: Context) {
+    val appCtx: Context = ctx.applicationContext
+    private val prefs: SharedPreferences = appCtx.getSharedPreferences("datameter", Context.MODE_PRIVATE)
+
+    var quotaMb by mutableStateOf(750)
+    var renewDay by mutableStateOf(10)
+    var liveNotif by mutableStateOf(true)
+    var demo by mutableStateOf(false)
+    var bundles by mutableStateOf<List<Bundle>>(emptyList())
+    var daily by mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap())
+    var alertsFired by mutableStateOf<Set<String>>(emptySet())
+    var mobileBytes by mutableStateOf(0L)
+    var wifiBytes by mutableStateOf(0L)
+    var todayMobile by mutableStateOf(0L)
+    var todayWifi by mutableStateOf(0L)
+    var apps by mutableStateOf<List<AppUse>>(emptyList())
+    var refreshedAt by mutableStateOf(0L)
+    var refreshing by mutableStateOf(false)
+    var lastError by mutableStateOf("")
+    var exportMsg by mutableStateOf("")
+    var rev by mutableStateOf(0)
+
+    init {
+        load()
+    }
+
+    private fun load() {
+        val raw = prefs.getString("state", null) ?: return
+        try {
+            applyJson(JSONObject(raw))
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyJson(o: JSONObject) {
+        quotaMb = o.optInt("quotaMb", 750)
+        renewDay = o.optInt("renewDay", 10)
+        liveNotif = o.optBoolean("liveNotif", true)
+        demo = o.optBoolean("demo", false)
+        val b = ArrayList<Bundle>()
+        val ba = o.optJSONArray("bundles") ?: JSONArray()
+        for (i in 0 until ba.length()) {
+            val x = ba.getJSONObject(i)
+            b.add(Bundle(x.optLong("id"), x.optInt("mb"), x.optInt("cost"), x.optLong("addedAt"), x.optLong("expiresAt"), x.optString("cycleKey")))
+        }
+        bundles = b
+        val d = HashMap<String, Pair<Long, Long>>()
+        val da = o.optJSONArray("daily") ?: JSONArray()
+        for (i in 0 until da.length()) {
+            val x = da.getJSONObject(i)
+            d[x.optString("d")] = x.optLong("m") to x.optLong("w")
+        }
+        daily = d
+        val af = HashSet<String>()
+        val aa = o.optJSONArray("alerts") ?: JSONArray()
+        for (i in 0 until aa.length()) af.add(aa.optString(i))
+        alertsFired = af
+    }
+
+    fun stateJson(): JSONObject {
+        val o = JSONObject()
+        o.put("quotaMb", quotaMb)
+        o.put("renewDay", renewDay)
+        o.put("liveNotif", liveNotif)
+        o.put("demo", demo)
+        val ba = JSONArray()
+        for (b in bundles) ba.put(JSONObject().put("id", b.id).put("mb", b.mb).put("cost", b.cost).put("addedAt", b.addedAt).put("expiresAt", b.expiresAt).put("cycleKey", b.cycleKey))
+        o.put("bundles", ba)
+        val da = JSONArray()
+        for ((k, v) in daily) da.put(JSONObject().put("d", k).put("m", v.first).put("w", v.second))
+        o.put("daily", da)
+        val aa = JSONArray()
+        for (a in alertsFired) aa.put(a)
+        o.put("alerts", aa)
+        return o
+    }
+
+    fun save() {
+        prefs.edit().putString("state", stateJson().toString()).apply()
+    }
+
+    fun bump() {
+        save()
+        rev += 1
+    }
+
+    fun importBackup(raw: String): Boolean {
+        return try {
+            applyJson(JSONObject(raw.trim()))
+            save()
+            rev += 1
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun cycle(now: Long = System.currentTimeMillis()): Cycle = cycleFor(now, renewDay)
+
+    fun activeBundles(now: Long = System.currentTimeMillis()): List<Bundle> {
+        val c = cycle(now)
+        return bundles.filter { it.cycleKey == c.key && (it.expiresAt == 0L || it.expiresAt > now) }
+    }
+
+    fun bundleMb(now: Long = System.currentTimeMillis()): Int = activeBundles(now).sumOf { it.mb }
+
+    fun totalQuotaMb(now: Long = System.currentTimeMillis()): Int = quotaMb + bundleMb(now)
+
+    fun usedMobileMb(): Double = mobileBytes / 1048576.0
+    fun usedWifiMb(): Double = wifiBytes / 1048576.0
+
+    fun pctUsed(now: Long = System.currentTimeMillis()): Float {
+        val t = totalQuotaMb(now)
+        if (t <= 0) return 0f
+        return (usedMobileMb() / t).toFloat()
+    }
+
+    fun addBundle(mb: Int, cost: Int) {
+        val now = System.currentTimeMillis()
+        val c = cycle(now)
+        bundles = bundles + Bundle(now + bundles.size, mb, cost, now, c.end, c.key)
+        bump()
+    }
+
+    fun removeBundle(id: Long) {
+        bundles = bundles.filter { it.id != id }
+        bump()
+    }
+
+    fun setDemo(v: Boolean) {
+        demo = v
+        if (v) seedDemoHistory()
+        save()
+        rev += 1
+    }
+
+    private fun seedDemoHistory() {
+        val now = System.currentTimeMillis()
+        val dm = HashMap(daily)
+        for (i in 0 until 190) {
+            val k = dayKey(now - i * 86400000L)
+            if (!dm.containsKey(k)) dm[k] = DemoData.dayBytes(k)
+        }
+        daily = dm
+    }
+
+    fun savePlan(quota: Int, renew: Int) {
+        quotaMb = quota.coerceIn(1, 1000000)
+        renewDay = renew.coerceIn(1, 28)
+        bump()
+    }
+
+    fun setLiveNotif(v: Boolean) {
+        liveNotif = v
+        bump()
+        if (v) {
+            MeterService.start(appCtx)
+        } else {
+            MeterService.stop(appCtx)
+            Notifier.cancelLive(appCtx)
+        }
+    }
+
+    private data class Snap(
+        val mobile: Long,
+        val wifi: Long,
+        val todayM: Long,
+        val todayW: Long,
+        val apps: List<AppUse>,
+        val daily: Map<String, Pair<Long, Long>>,
+        val error: String
+    )
+
+    private fun compute(now: Long, c: Cycle): Snap {
+        val dm = HashMap(daily)
+        val today = dayKey(now)
+        val keys = dayKeysBetween(c.start, now)
+        val access = demo || UsageRepo.hasAccess(appCtx)
+        if (!access) return Snap(0L, 0L, 0L, 0L, emptyList(), dm, "Usage access is off")
+        val appsList = UsageRepo.perApp(appCtx, c.start, now, demo)
+        val m = appsList.sumOf { it.mobile }
+        val w = appsList.sumOf { it.wifi }
+        val todayPair = UsageRepo.dayTotals(appCtx, today, demo)
+        dm[today] = todayPair
+        for (k in keys) {
+            if (k != today && !dm.containsKey(k)) {
+                val p = UsageRepo.dayTotals(appCtx, k, demo)
+                if (p.first > 0 || p.second > 0) dm[k] = p
+            }
+        }
+        val cutoff = dayKey(now - 200L * 86400000L)
+        val pruned = dm.filter { it.key >= cutoff }
+        return Snap(m, w, todayPair.first, todayPair.second, appsList, pruned, "")
+    }
+
+    suspend fun refreshNow() {
+        if (refreshing) return
+        refreshing = true
+        try {
+            val now = System.currentTimeMillis()
+            val c = cycle(now)
+            val s = withContext(Dispatchers.IO) { compute(now, c) }
+            mobileBytes = s.mobile
+            wifiBytes = s.wifi
+            todayMobile = s.todayM
+            todayWifi = s.todayW
+            apps = s.apps
+            daily = s.daily
+            refreshedAt = now
+            lastError = s.error
+            if (s.error.isEmpty()) checkAlerts(now, c)
+            pushSnapshot(now, c)
+            save()
+            rev += 1
+            Notifier.push(appCtx, this)
+            MeterWidget.updateAll(appCtx)
+        } catch (e: Throwable) {
+            lastError = e.message ?: "Could not read usage"
+        } finally {
+            refreshing = false
+        }
+    }
+
+    private fun checkAlerts(now: Long, c: Cycle) {
+        val total = totalQuotaMb(now).toDouble()
+        if (total <= 0) return
+        val used = usedMobileMb()
+        val pct = used / total * 100.0
+        val fired = HashSet(alertsFired.filter { it.startsWith(c.key) })
+        var changed = fired.size != alertsFired.size
+        for (t in listOf(50, 80, 90)) {
+            val key = c.key + "_" + t
+            if (pct >= t && !fired.contains(key)) {
+                fired.add(key)
+                changed = true
+                Notifier.alert(appCtx, "Data Meter: $t% used", fmtMb(used) + " of " + fmtMb(total) + " used. " + fmtMb(max(0.0, total - used)) + " left this cycle.", 100 + t)
+            }
+        }
+        if (pct >= 100 && !fired.contains(c.key + "_100")) {
+            fired.add(c.key + "_100")
+            changed = true
+            Notifier.alert(appCtx, "Data Meter: quota finished", "You used all " + fmtMb(total) + " of this cycle's data. Add a bundle or switch to Wi-Fi.", 200)
+        }
+        val left = max(0.0, total - used)
+        val budget = left / daysLeftInCycle(c.end, now)
+        val todayMb = todayMobile / 1048576.0
+        val paceKey = c.key + "p" + dayKey(now)
+        if (budget >= 0 && todayMb > max(5.0, budget * 1.25) && !fired.contains(paceKey)) {
+            fired.add(paceKey)
+            changed = true
+            Notifier.alert(appCtx, "Burning data fast", "Today: " + fmtMb(todayMb) + " vs your " + fmtMb(budget) + " daily budget. Slow down or add a bundle.", 300)
+        }
+        if (changed) alertsFired = fired
+    }
+
+    private fun pushSnapshot(now: Long, c: Cycle) {
+        val total = totalQuotaMb(now).toDouble()
+        val used = usedMobileMb()
+        val left = max(0.0, total - used)
+        val pct = if (total > 0) (used / total * 100.0).toInt() else 0
+        val budget = left / daysLeftInCycle(c.end, now)
+        appCtx.getSharedPreferences("datameter_snap", Context.MODE_PRIVATE).edit()
+            .putString("left", fmtMb(left))
+            .putString("budget", fmtMb(budget))
+            .putString("pct", "$pct%")
+            .putInt("bar", pct.coerceIn(0, 100))
+            .putString("cycle", cycleLabel(c))
+            .putString("mode", if (demo) "DEMO" else "LIVE")
+            .apply()
+    }
+}

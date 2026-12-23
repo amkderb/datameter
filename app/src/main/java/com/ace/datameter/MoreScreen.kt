@@ -1,0 +1,296 @@
+package com.ace.datameter
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+import kotlin.math.max
+
+fun pallySummary(app: MeterApp): String {
+    val now = System.currentTimeMillis()
+    val c = app.cycle(now)
+    val total = app.totalQuotaMb(now).toDouble()
+    val used = app.usedMobileMb()
+    val left = max(0.0, total - used)
+    val budget = left / daysLeftInCycle(c.end, now)
+    val pct = if (total > 0) (used / total * 100.0).toInt() else 0
+    val top = app.apps.maxByOrNull { it.mobile }?.name ?: "-"
+    return "Data Meter: " + fmtMb(used) + " of " + fmtMb(total) + " mobile used this cycle (" + pct + "%), " +
+        fmtMb(left) + " left, today's budget " + fmtMb(budget) + ". Wi-Fi: " + fmtMb(app.usedWifiMb()) +
+        ". Top app: " + top + ". Cycle: " + cycleLabel(c)
+}
+
+@Composable
+fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
+    val rev = app.rev
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var quotaText by remember { mutableStateOf(app.quotaMb.toString()) }
+    var renewText by remember { mutableStateOf(app.renewDay.toString()) }
+    var showRestore by remember { mutableStateOf(false) }
+    var backupText by remember { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("MORE", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
+        Text("Plan, alerts, export and tips", color = C.Muted, fontSize = 12.sp)
+        if (app.exportMsg.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(app.exportMsg, color = C.Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(10.dp))
+
+        DCard(accent = C.Emerald) {
+            SectionTitle("PLAN")
+            FieldLabel("MONTHLY QUOTA (MB)")
+            PField(quotaText, { quotaText = it.filter { ch -> ch.isDigit() } }, "750", numeric = true)
+            Spacer(Modifier.height(8.dp))
+            FieldLabel("RENEWS ON DAY (1-28)")
+            PField(renewText, { renewText = it.filter { ch -> ch.isDigit() } }, "10", numeric = true)
+            Spacer(Modifier.height(10.dp))
+            PButton("SAVE PLAN", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                val q = quotaText.toIntOrNull() ?: app.quotaMb
+                val r = renewText.toIntOrNull() ?: app.renewDay
+                app.savePlan(q, r)
+                quotaText = app.quotaMb.toString()
+                renewText = app.renewDay.toString()
+                app.exportMsg = "Plan saved: " + app.quotaMb + " MB on day " + app.renewDay
+                scope.launch { app.refreshNow() }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Gold) {
+            SectionTitle("ALERTS & LIVE")
+            SwitchRow("Live notification", "Ongoing % left + today's budget in the status bar", app.liveNotif) { v ->
+                app.setLiveNotif(v)
+                scope.launch { app.refreshNow() }
+            }
+            SwitchRow("Demo data", "Sample numbers to preview the app (not real usage)", app.demo) { v ->
+                app.setDemo(v)
+                scope.launch { app.refreshNow() }
+            }
+            Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, and when today's usage is over your daily budget.", color = C.Muted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.height(10.dp))
+        DCard {
+            SectionTitle("PERMISSIONS", if (UsageRepo.hasAccess(ctx)) "usage access ON" else "usage access OFF")
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Usage access", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Lets Data Meter read Android's data numbers", color = C.Muted, fontSize = 11.sp)
+                }
+                PGhostButton("OPEN", C.Gold) {
+                    try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {}
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Notifications", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("For the live meter and data alerts", color = C.Muted, fontSize = 11.sp)
+                }
+                PGhostButton("OPEN", C.Gold) {
+                    try {
+                        val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        i.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        ctx.startActivity(i)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Blue) {
+            SectionTitle("DATA")
+            PButton("EXPORT CSV", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                val f = Exports.exportCsv(app)
+                if (f != null) {
+                    app.exportMsg = "Saved CSV: " + f.name
+                } else {
+                    app.exportMsg = "Export failed"
+                }
+                app.rev += 1
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PGhostButton("SHARE CSV", C.Mint, Modifier.weight(1f)) {
+                    val f = Exports.exportCsv(app)
+                    if (f != null) Exports.shareFile(ctx, f, "text/csv")
+                }
+                PGhostButton("BACKUP JSON", C.Gold, Modifier.weight(1f)) {
+                    val f = Exports.exportBackup(app)
+                    if (f != null) {
+                        app.exportMsg = "Saved backup: " + f.name
+                        app.rev += 1
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PGhostButton("SHARE BACKUP", C.Gold, Modifier.weight(1f)) {
+                    val f = Exports.exportBackup(app)
+                    if (f != null) Exports.shareFile(ctx, f, "application/json")
+                }
+                PGhostButton("RESTORE BACKUP", C.Mint, Modifier.weight(1f)) { showRestore = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            PGhostButton("ASK PALLY ABOUT MY DATA", C.Gold, Modifier.fillMaxWidth()) {
+                Exports.shareText(ctx, pallySummary(app))
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Cyan) {
+            SectionTitle("TIPS")
+            PGhostButton("WHAT USES DATA", C.Cyan, Modifier.fillMaxWidth()) { onTips() }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        DCard {
+            SectionTitle("ABOUT")
+            Text("DATA METER v" + BuildConfig.VERSION_NAME, color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+            Text("build " + BuildConfig.GIT_SHA.take(7), color = C.Dim, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Android 11+ doesn't let a normal app switch mobile data off without root, so Data Meter warns you and gives a one-tap shortcut to the phone's data settings instead.", color = C.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Fully offline. Numbers come from Android's own usage stats on this phone.", color = C.Muted, fontSize = 12.sp)
+        }
+
+        if (showRestore) {
+            Dialog(onDismissRequest = { showRestore = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp).background(C.Card, RoundedCornerShape(18.dp)).border(1.dp, C.Gold, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Text("RESTORE BACKUP", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Paste the backup JSON you saved earlier.", color = C.Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    BasicTextField(
+                        value = backupText,
+                        onValueChange = { backupText = it },
+                        textStyle = TextStyle(color = C.Text, fontSize = 12.sp),
+                        cursorBrush = SolidColor(C.Mint),
+                        modifier = Modifier.fillMaxWidth().height(110.dp).background(C.Bg2, RoundedCornerShape(12.dp))
+                            .border(1.dp, C.Border, RoundedCornerShape(12.dp)).padding(10.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PButton("RESTORE", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                            val ok = app.importBackup(backupText)
+                            if (ok) {
+                                app.exportMsg = "Backup restored"
+                                showRestore = false
+                                scope.launch { app.refreshNow() }
+                            } else {
+                                app.exportMsg = "That backup text isn't valid JSON"
+                                app.rev += 1
+                            }
+                        }
+                        PGhostButton("CANCEL", C.Muted, Modifier.weight(1f)) { showRestore = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TipRow(num: String, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(num, color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
+        Text(text, color = C.Text, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun TipsScreen(app: MeterApp, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        PGhostButton("← BACK", C.Mint) { onBack() }
+        Spacer(Modifier.height(10.dp))
+        Text("WHAT USES DATA", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Gold) {
+            TipRow("1", "Video is the biggest eater. Put YouTube at 480p and turn on data saver inside TikTok and Instagram.")
+            TipRow("2", "Download on Wi-Fi: playlists, episodes, maps, app updates.")
+            TipRow("3", "Turn on Data Saver in the phone's data settings. It stops most background eating in one switch.")
+            TipRow("4", "Restrict background data for apps you don't use every day.")
+            TipRow("5", "Play Store > Settings > Network: auto-update apps over Wi-Fi only.")
+            TipRow("6", "Check TOP APPS here: the app at the top is where your MB go this cycle.")
+            TipRow("7", "Watch TODAY against PER DAY. Over the daily budget? Use Wi-Fi until tomorrow.")
+            TipRow("8", "Near the limit? A 500 MB bundle is 15 EGP, usually cheaper than out-of-bundle rates.")
+        }
+        Spacer(Modifier.height(10.dp))
+        PButton("OPEN DATA SETTINGS", C.Emerald, C.Ink, Modifier.fillMaxWidth()) { openDataSettings(ctx) }
+        Spacer(Modifier.height(8.dp))
+        PGhostButton("OPEN WI-FI SETTINGS", C.Cyan, Modifier.fillMaxWidth()) {
+            try { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Throwable) {}
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("One-tap shortcut only: Android 11+ blocks apps from switching mobile data off for you without root.", color = C.Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+fun AccessScreen(onCheck: () -> Unit, onDemo: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp)) {
+        Spacer(Modifier.height(30.dp))
+        Text("DATA METER", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 36.sp, letterSpacing = 2.sp)
+        Text("KNOW WHERE YOUR MB GO.", color = C.Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(22.dp))
+        DCard(accent = C.Gold) {
+            Text("ONE PERMISSION TO START", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Android keeps per-app data numbers behind Usage Access. Data Meter reads them on this phone only; nothing leaves the device.", color = C.Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("1. Tap OPEN USAGE ACCESS", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("2. Find Data Meter in the list", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("3. Turn \"Allow usage tracking\" ON", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("4. Come back. The app checks by itself", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(14.dp))
+        PButton("OPEN USAGE ACCESS", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+            try {
+                ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (_: Throwable) {
+                try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Throwable) {}
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        PGhostButton("CHECK AGAIN", C.Mint, Modifier.fillMaxWidth()) { onCheck() }
+        Spacer(Modifier.height(17.dp))
+        Text("Just looking around? Preview with sample numbers.", color = C.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        PGhostButton("TRY WITH DEMO DATA", C.Gold, Modifier.fillMaxWidth()) { onDemo() }
+    }
+}

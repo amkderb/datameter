@@ -1,0 +1,209 @@
+package com.ace.datameter
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.max
+
+fun openDataSettings(ctx: Context) {
+    try {
+        ctx.startActivity(Intent(Settings.ACTION_DATA_USAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Throwable) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+        }
+    }
+}
+
+@Composable
+fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> Unit) {
+    val rev = app.rev
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val now = System.currentTimeMillis()
+    val c = app.cycle(now)
+    val totalQuota = app.totalQuotaMb(now)
+    val usedMb = app.usedMobileMb()
+    val wifiMb = app.usedWifiMb()
+    val leftMb = totalQuota - usedMb
+    val dLeft = daysLeftInCycle(c.end, now)
+    val budget = max(0.0, leftMb) / dLeft
+    val pct = if (totalQuota > 0) (usedMb / totalQuota).toFloat() else 0f
+    val todayMb = app.todayMobile / 1048576.0
+    val todayWifiMb = app.todayWifi / 1048576.0
+    val over = leftMb <= 0
+    val fast = !over && todayMb > max(5.0, budget * 1.25)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("DATA METER", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
+                Text(cycleLabel(c) + " · " + dLeft + " days left", color = C.Muted, fontSize = 12.sp)
+            }
+            PGhostButton(if (app.refreshing) "…" else "SYNC", C.Mint) { scope.launch { app.refreshNow() } }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        if (app.demo) {
+            DCard(accent = C.Gold) {
+                Text("DEMO DATA · sample numbers, not your real usage", color = C.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+        } else if (app.lastError.isNotEmpty()) {
+            DCard(accent = C.Danger) {
+                Text("USAGE ACCESS IS OFF", color = C.Danger, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Android won't share data numbers until Usage Access is allowed for Data Meter.", color = C.Text, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PGhostButton("OPEN USAGE ACCESS", C.Gold, Modifier.weight(1f)) {
+                        try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {}
+                    }
+                    PGhostButton("USE DEMO DATA", C.Mint, Modifier.weight(1f)) {
+                        app.setDemo(true)
+                        scope.launch { app.refreshNow() }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        SegTabs(mode, onMode)
+        Spacer(Modifier.height(10.dp))
+
+        if (mode == 0) {
+            DCard(accent = if (over) C.Danger else if (pct >= 0.9f) C.Orange else C.Border) {
+                RingGauge(pct, "MOBILE USED", fmtMb(usedMb), "of " + fmtMb(totalQuota.toDouble()), gaugeColor(pct))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBox("LEFT", fmtMb(max(0.0, leftMb)), if (over) "over by " + fmtMb(-leftMb) else "this cycle", if (over) C.Danger else C.Mint, Modifier.weight(1f))
+                    StatBox("TODAY", fmtMb(todayMb), "since midnight", if (fast) C.Orange else C.Gold, Modifier.weight(1f))
+                    StatBox("PER DAY", fmtMb(budget), "safe daily", C.Cyan, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlertPill("50%", pct >= 0.5f, Modifier.weight(1f))
+                    AlertPill("80%", pct >= 0.8f, Modifier.weight(1f))
+                    AlertPill("90%", pct >= 0.9f, Modifier.weight(1f))
+                }
+            }
+
+            if (over || fast) {
+                Spacer(Modifier.height(10.dp))
+                DCard(accent = C.Danger) {
+                    Text(if (over) "QUOTA FINISHED" else "BURNING DATA FAST", color = C.Danger, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (over) "You used all " + fmtMb(totalQuota.toDouble()) + " this cycle. Add a bundle or switch to Wi-Fi."
+                        else "Today " + fmtMb(todayMb) + " vs your " + fmtMb(budget) + " daily budget. Slow down or add a bundle.",
+                        color = C.Text, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PGhostButton("OPEN DATA SETTINGS", C.Gold, Modifier.weight(1f)) { openDataSettings(ctx) }
+                        PGhostButton("TIPS", C.Mint, Modifier.weight(1f)) { onTips() }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Android 11+ won't let a normal app switch mobile data off without root, so Data Meter warns you and opens the phone's quick toggle instead.", color = C.Muted, fontSize = 11.sp)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            DCard(accent = C.Emerald) {
+                SectionTitle("BUNDLES", "plan " + app.quotaMb + " MB")
+                val active = app.activeBundles(now)
+                if (active.isEmpty()) {
+                    Text("No add-on bundles this cycle.", color = C.Muted, fontSize = 12.sp)
+                }
+                for (b in active) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.mb.toString() + " MB · " + b.cost + " EGP", color = C.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Text("expires " + fmtDateShort(b.expiresAt), color = C.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("REMOVE", color = C.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                            app.removeBundle(b.id)
+                            scope.launch { app.refreshNow() }
+                        })
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                PButton("+ 500 MB bundle (15 EGP)", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                    app.addBundle(500, 15)
+                    scope.launch { app.refreshNow() }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + app.bundleMb(now) + " MB bundles)", color = C.Muted, fontSize = 11.sp)
+            }
+        }
+
+        if (mode == 1) {
+            DCard(accent = C.Cyan) {
+                RingGauge(if (wifiMb > 0.0) 1f else 0f, "WI-FI THIS CYCLE", fmtMb(wifiMb), "today " + fmtMb(todayWifiMb), C.Cyan)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBox("THIS CYCLE", fmtMb(wifiMb), "since " + fmtDateShort(c.start), C.Cyan, Modifier.weight(1f))
+                    StatBox("TODAY", fmtMb(todayWifiMb), "since midnight", C.Mint, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Wi-Fi doesn't count toward your " + app.quotaMb + " MB mobile plan.", color = C.Muted, fontSize = 12.sp)
+            }
+        }
+
+        if (mode == 2) {
+            DCard(accent = C.Gold) {
+                RingGauge(1f, "COMBINED THIS CYCLE", fmtMb(usedMb + wifiMb), "mobile " + fmtMb(usedMb) + " · wi-fi " + fmtMb(wifiMb), C.Gold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBox("MOBILE", fmtMb(usedMb), String.format(java.util.Locale.US, "%.0f", pct * 100) + "% of plan", C.Mint, Modifier.weight(1f))
+                    StatBox("WI-FI", fmtMb(wifiMb), "this cycle", C.Cyan, Modifier.weight(1f))
+                    StatBox("TODAY", fmtMb(todayMb + todayWifiMb), "all networks", C.Gold, Modifier.weight(1f))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        val sorted = app.apps.sortedByDescending { it.bytes(mode) }
+        val sum = sorted.sumOf { it.bytes(mode) }.coerceAtLeast(1L)
+        DCard {
+            SectionTitle("TOP APPS", if (sorted.isEmpty()) "" else modeName(mode))
+            if (sorted.isEmpty()) {
+                Text("No usage recorded yet on this phone.", color = C.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                PButton("USE DEMO DATA", C.Gold, C.Ink, Modifier.fillMaxWidth()) {
+                    app.setDemo(true)
+                    scope.launch { app.refreshNow() }
+                }
+            } else {
+                val top = sorted.take(5)
+                for (i in top.indices) {
+                    val a = top[i]
+                    BarRow(a.name, fmtMb(a.bytes(mode) / 1048576.0), a.bytes(mode).toFloat() / sum.toFloat(), C.AppColors[i % C.AppColors.size], a.pkg)
+                }
+                if (sorted.size > 5) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("+" + (sorted.size - 5) + " more apps on the APPS tab", color = C.Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}

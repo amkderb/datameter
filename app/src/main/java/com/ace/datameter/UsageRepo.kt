@@ -1,0 +1,124 @@
+package com.ace.datameter
+
+import android.app.AppOpsManager
+import android.app.usage.NetworkStats
+import android.app.usage.NetworkStatsManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.os.Process
+import android.telephony.TelephonyManager
+
+object UsageRepo {
+    fun hasAccess(ctx: Context): Boolean {
+        return try {
+            val appOps = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+            if (mode == AppOpsManager.MODE_DEFAULT) {
+                ctx.checkCallingOrSelfPermission("android.permission.PACKAGE_USAGE_STATS") == PackageManager.PERMISSION_GRANTED
+            } else {
+                mode == AppOpsManager.MODE_ALLOWED
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun readBuckets(stats: NetworkStats?): Map<Int, Long> {
+        val out = HashMap<Int, Long>()
+        if (stats == null) return out
+        try {
+            val b = NetworkStats.Bucket()
+            while (stats.hasNextBucket()) {
+                try {
+                    stats.getNextBucket(b)
+                    val uid = b.uid
+                    if (uid >= 0) out[uid] = (out[uid] ?: 0L) + b.rxBytes + b.txBytes
+                } catch (_: Throwable) {
+                    break
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    private fun queryRaw(ctx: Context, type: Int, start: Long, end: Long): Map<Int, Long> {
+        if (end <= start) return HashMap()
+        val nsm = ctx.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return HashMap()
+        val ids = ArrayList<String?>()
+        ids.add(null)
+        if (type == ConnectivityManager.TYPE_MOBILE) {
+            try {
+                val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                val sub = tm?.subscriberId
+                if (!sub.isNullOrBlank()) ids.add(sub)
+            } catch (_: Throwable) {
+            }
+        }
+        for (id in ids) {
+            try {
+                val stats = nsm.querySummary(type, id, start, end)
+                val res = readBuckets(stats)
+                if (res.isNotEmpty()) return res
+            } catch (_: Throwable) {
+            }
+        }
+        return HashMap()
+    }
+
+    private fun labelFor(ctx: Context, uid: Int, pkg: String): String {
+        val pm = ctx.packageManager
+        if (pkg.isNotEmpty()) {
+            try {
+                val ai = pm.getApplicationInfo(pkg, 0)
+                val lbl = pm.getApplicationLabel(ai).toString()
+                if (lbl.isNotBlank()) return lbl
+            } catch (_: Throwable) {
+            }
+            return pkg.substringAfterLast('.').ifBlank { pkg }
+        }
+        return when (uid) {
+            0 -> "Kernel"
+            1000 -> "Android System"
+            1001 -> "Phone Services"
+            1013 -> "Media Server"
+            1073 -> "Network Stack"
+            else -> "System $uid"
+        }
+    }
+
+    fun perApp(ctx: Context, start: Long, end: Long, demo: Boolean): List<AppUse> {
+        if (demo) {
+            val now = System.currentTimeMillis()
+            val r = DemoData.rangeBytes(start, end, now)
+            return DemoData.appsFor(r.first, r.second)
+        }
+        val mob = queryRaw(ctx, ConnectivityManager.TYPE_MOBILE, start, end)
+        val wifi = queryRaw(ctx, ConnectivityManager.TYPE_WIFI, start, end)
+        val uids = HashSet<Int>()
+        uids.addAll(mob.keys)
+        uids.addAll(wifi.keys)
+        val pm = ctx.packageManager
+        val out = ArrayList<AppUse>()
+        for (uid in uids) {
+            val pkg = try { pm.getNameForUid(uid) ?: "" } catch (_: Throwable) { "" }
+            val m = mob[uid] ?: 0L
+            val w = wifi[uid] ?: 0L
+            if (m + w > 0) out.add(AppUse(uid, pkg, labelFor(ctx, uid, pkg), m, w))
+        }
+        return out
+    }
+
+    fun dayTotals(ctx: Context, key: String, demo: Boolean): Pair<Long, Long> {
+        val start = parseDayStart(key)
+        val end = start + 86400000L
+        val now = System.currentTimeMillis()
+        if (start > now) return 0L to 0L
+        if (demo) return DemoData.dayBytes(key)
+        val e = minOf(end, now)
+        val m = queryRaw(ctx, ConnectivityManager.TYPE_MOBILE, start, e).values.sum()
+        val w = queryRaw(ctx, ConnectivityManager.TYPE_WIFI, start, e).values.sum()
+        return m to w
+    }
+}
