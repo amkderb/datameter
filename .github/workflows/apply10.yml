@@ -1,4 +1,4 @@
-name: Apply Data Meter 1.0
+name: Apply Data Meter 1.0b
 
 on:
   push:
@@ -6,31 +6,24 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   apply:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch and extract 1.0
+      - name: Fetch and extract source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p /tmp/up
           gh release download latest --repo "${{ github.repository }}" --pattern dm10-upload.tar.gz --dir /tmp/up --clobber
-          tar xzf /tmp/up/dm10-upload.tar.gz -C .
-      - name: Remove this workflow
-        run: rm -f .github/workflows/apply10.yml
+          tar xzf /tmp/up/dm10-upload.tar.gz -C . --exclude='./.github/*' --exclude='./.github'
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
-          git commit -m "Data Meter 1.0: full app [skip ci]"
+          git commit -m "Data Meter 1.0: app source [skip ci]"
           git push origin HEAD:main
-      - name: Run the build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run build.yml --repo "${{ github.repository }}" --ref main || true
