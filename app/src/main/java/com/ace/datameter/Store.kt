@@ -140,7 +140,7 @@ class MeterApp(ctx: Context) {
         bump()
     }
 
-    fun setDemo(v: Boolean) {
+    fun toggleDemo(v: Boolean) {
         demo = v
         if (v) seedDemoHistory()
         save()
@@ -163,7 +163,7 @@ class MeterApp(ctx: Context) {
         bump()
     }
 
-    fun setLiveNotif(v: Boolean) {
+    fun toggleLiveNotif(v: Boolean) {
         liveNotif = v
         bump()
         if (v) {

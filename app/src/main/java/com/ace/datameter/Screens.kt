@@ -83,7 +83,7 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                         try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {}
                     }
                     PGhostButton("USE DEMO DATA", C.Mint, Modifier.weight(1f)) {
-                        app.setDemo(true)
+                        app.toggleDemo(true)
                         scope.launch { app.refreshNow() }
                     }
                 }
@@ -190,7 +190,7 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Text("No usage recorded yet on this phone.", color = C.Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 PButton("USE DEMO DATA", C.Gold, C.Ink, Modifier.fillMaxWidth()) {
-                    app.setDemo(true)
+                    app.toggleDemo(true)
                     scope.launch { app.refreshNow() }
                 }
             } else {

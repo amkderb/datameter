@@ -92,11 +92,11 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
         DCard(accent = C.Gold) {
             SectionTitle("ALERTS & LIVE")
             SwitchRow("Live notification", "Ongoing % left + today's budget in the status bar", app.liveNotif) { v ->
-                app.setLiveNotif(v)
+                app.toggleLiveNotif(v)
                 scope.launch { app.refreshNow() }
             }
             SwitchRow("Demo data", "Sample numbers to preview the app (not real usage)", app.demo) { v ->
-                app.setDemo(v)
+                app.toggleDemo(v)
                 scope.launch { app.refreshNow() }
             }
             Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, and when today's usage is over your daily budget.", color = C.Muted, fontSize = 11.sp)

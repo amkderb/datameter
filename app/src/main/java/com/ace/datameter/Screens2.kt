@@ -43,7 +43,7 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
                 Text("Once Android reports usage it shows here. Want a preview? Load sample numbers.", color = C.Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 PButton("USE DEMO DATA", C.Gold, C.Ink, Modifier.fillMaxWidth()) {
-                    app.setDemo(true)
+                    app.toggleDemo(true)
                     scope.launch { app.refreshNow() }
                 }
             }

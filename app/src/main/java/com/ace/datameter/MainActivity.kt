@@ -70,7 +70,7 @@ fun MeterRoot(resumeTick: Int) {
             AccessScreen(
                 onCheck = { access = UsageRepo.hasAccess(ctx) },
                 onDemo = {
-                    app.setDemo(true)
+                    app.toggleDemo(true)
                     demoFromAccess = true
                     scope.launch { app.refreshNow() }
                 }
