@@ -395,7 +395,7 @@ dump_ui 08-history
 check "history title" "HISTORY" "$OUT/08-history.xml"
 check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/08-history.xml"
 check "history seven day" "Last 7 days" "$OUT/08-history.xml"
-check_any "history quota compare" "of 750 MB plan" "$OUT/08-history.xml"
+check_any "history quota compare" "of 750 MB plan" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 shot 08-history-shot 1
 # 1.2: daily chart network toggle
 tap_text "WI-FI" exact || true
@@ -417,7 +417,7 @@ sleep 1
 dump_ui 08-history-d
 check_any "history week compare" "THIS WEEK vs LAST WEEK" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history hour heat" "TODAY BY HOUR" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history hour heat 24h" "24h" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
+check_any "history hour heat 24h" "23:00" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history cycle report" "CYCLE REPORT" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history rank" "vs the safe pace" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history best day" "BEST DAY" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
@@ -457,7 +457,9 @@ check_any "more share summary" "SHARE SUMMARY" $MOREX
 check_any "more egg hunt" "EGG HUNT" $MOREX
 check_any "more egg log button" "EGG LOG" $MOREX
 
-# 1.3: light theme toggle + persisted
+# 1.3: light theme toggle + persisted (from the top of MORE, not the bottom)
+scroll_top
+sleep 1
 tap_scroll "Light theme" 4 || true
 sleep 2
 dump_ui 09g-light-on
@@ -465,8 +467,13 @@ prefs_dump
 prefs_checks
 if [ "$(st_val ST_LIGHT)" = "True" ]; then echo "light theme persisted: YES" >> "$OUT/checks.txt"; else echo "light theme persisted: NO" >> "$OUT/checks.txt"; fi
 shot 09-light-shot 1
-tap_scroll "Light theme" 2 || true
+scroll_top
+sleep 1
+tap_scroll "Light theme" 4 || true
 sleep 2
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_LIGHT)" = "False" ]; then echo "light theme off persisted: YES" >> "$OUT/checks.txt"; else echo "light theme off persisted: NO" >> "$OUT/checks.txt"; fi
 
 # 1.3: egg log screen (never sent as a shot)
 tap_scroll "EGG LOG" 6 || true
@@ -485,6 +492,8 @@ tap_scroll "Low-data mode" 4 || true
 sleep 2
 tap_text "METER" exact || true
 sleep 3
+tap_text "MOBILE" exact || true
+sleep 2
 scroll_top
 dump_ui 14-lowdata-top
 scroll_down
@@ -497,6 +506,8 @@ check_any "lowdata on button" "LOW-DATA: ON" "$OUT/14-lowdata-top.xml" "$OUT/14-
 check_any "lowdata card" "LOW-DATA MODE ON" "$OUT/14-lowdata-top.xml" "$OUT/14-lowdata-b.xml" "$OUT/14-lowdata-c.xml"
 check_any "lowdata open settings button" "OPEN DATA SETTINGS" "$OUT/14-lowdata-top.xml" "$OUT/14-lowdata-b.xml" "$OUT/14-lowdata-c.xml"
 shot 14-lowdata-shot 1
+scroll_top
+sleep 1
 tap_scroll "TURN OFF" 3 || true
 sleep 3
 prefs_dump
@@ -511,6 +522,8 @@ scroll_top
 # ---------- 9. exports write files ----------
 tap_scroll "CYCLES CSV" 6 || true
 sleep 3
+scroll_top
+sleep 1
 dump_ui 10-cycles-exported
 check_any "cycles export message" "Saved cycles CSV:" "$OUT/10-cycles-exported.xml"
 tap_scroll "EXPORT CSV" 6 || true
@@ -519,21 +532,15 @@ adb shell ls /sdcard/Android/data/$PKG/files/exports 2>/dev/null | tr -d '\r' > 
 if [ ! -s "$OUT/export_ls.txt" ]; then adb shell run-as $PKG ls files/exports 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true; fi
 if grep -qi "datameter-usage" "$OUT/export_ls.txt"; then echo "csv file written: YES" >> "$OUT/checks.txt"; else echo "csv file written: NO" >> "$OUT/checks.txt"; fi
 if grep -qi "datameter-cycles" "$OUT/export_ls.txt"; then echo "cycles csv written: YES" >> "$OUT/checks.txt"; else echo "cycles csv written: NO" >> "$OUT/checks.txt"; fi
+scroll_top
+sleep 1
 dump_ui 10-exported
 check_any "export message" "Saved CSV:" "$OUT/10-exported.xml"
 shot 10-export-shot 1
 
 # ---------- 10. tips screen ----------
-scroll_down
-sleep 1
-if tap_text "WHAT USES DATA" exact; then
-  sleep 2
-else
-  scroll_down
-  sleep 1
-  tap_text "WHAT USES DATA" exact || true
-  sleep 2
-fi
+tap_scroll "WHAT USES DATA" 8 || true
+sleep 2
 dump_ui 11-tips
 check "tips title" "WHAT USES DATA" "$OUT/11-tips.xml"
 check "tips video tip" "Video is the biggest eater" "$OUT/11-tips.xml"
