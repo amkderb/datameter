@@ -403,7 +403,7 @@ class MeterApp(ctx: Context) {
                 }
             }
         }
-        val bundleLefts = bundleLeftList(used, quotaMb.toDouble(), activeBundles(now))
+        val bundleLefts = bundleLeftList(used, quotaMb, activeBundles(now))
         for (pair in bundleLefts) {
             val b = pair.first
             val bLeft = pair.second
