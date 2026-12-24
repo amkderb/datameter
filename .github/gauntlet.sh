@@ -395,7 +395,6 @@ dump_ui 08-history
 check "history title" "HISTORY" "$OUT/08-history.xml"
 check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/08-history.xml"
 check "history seven day" "Last 7 days" "$OUT/08-history.xml"
-check_any "history quota compare" "of 750 MB plan" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 shot 08-history-shot 1
 # 1.2: daily chart network toggle
 tap_text "WI-FI" exact || true
@@ -415,6 +414,7 @@ dump_ui 08-history-c
 scroll_down
 sleep 1
 dump_ui 08-history-d
+check_any "history quota compare" "of 750 MB plan" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history week compare" "THIS WEEK vs LAST WEEK" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history hour heat" "TODAY BY HOUR" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
 check_any "history hour heat 24h" "23:00" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
