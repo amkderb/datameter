@@ -29,9 +29,12 @@ class MeterWidget : AppWidgetProvider() {
                 rv.setTextColor(R.id.widget_pct, AndroidColor.parseColor("#0B8A5F"))
                 rv.setTextColor(R.id.widget_left, AndroidColor.parseColor("#0B1B33"))
                 rv.setTextColor(R.id.widget_budget, AndroidColor.parseColor("#3D5570"))
+                rv.setTextColor(R.id.widget_todayleft, AndroidColor.parseColor("#0B8A5F"))
             }
             rv.setTextViewText(R.id.widget_left, p.getString("left", "—") + " left")
             rv.setTextViewText(R.id.widget_budget, "Today " + p.getString("today", "—") + " · budget " + p.getString("budget", "—"))
+            rv.setTextViewText(R.id.widget_todayleft, "Today " + p.getString("todayLeft", "—") + " left")
+            rv.setProgressBar(R.id.widget_budgetbar, 100, p.getInt("budgetBar", 0), false)
             rv.setTextViewText(R.id.widget_pct, p.getString("pct", "—"))
             rv.setTextViewText(R.id.widget_mode, p.getString("mode", "LIVE") + " · synced " + p.getString("at", "—"))
             rv.setProgressBar(R.id.widget_bar, 100, p.getInt("bar", 0), false)
@@ -71,5 +74,10 @@ class BootReceiver : BroadcastReceiver() {
             MeterService.start(context)
         }
         MeterWidget.updateAll(context)
+        try {
+            val a = MeterApp(context)
+            Reminders.sync(context, a)
+        } catch (_: Throwable) {
+        }
     }
 }

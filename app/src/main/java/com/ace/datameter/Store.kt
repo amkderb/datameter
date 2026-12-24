@@ -35,6 +35,10 @@ class MeterApp(ctx: Context) {
     var eggsFound by mutableStateOf<Map<String, Long>>(emptyMap())
     var lightTheme by mutableStateOf(false)
     var lowData by mutableStateOf(false)
+    var autoLowData by mutableStateOf(false)
+    var dailyReminder by mutableStateOf(false)
+    var dailyTime by mutableStateOf("08:00")
+    var weeklyReport by mutableStateOf(false)
     var rev by mutableStateOf(0)
 
     init {
@@ -96,6 +100,10 @@ class MeterApp(ctx: Context) {
         eggsFound = eg
         lightTheme = o.optBoolean("lightTheme", false)
         lowData = o.optBoolean("lowData", false)
+        autoLowData = o.optBoolean("autoLowData", false)
+        dailyReminder = o.optBoolean("dailyReminder", false)
+        dailyTime = Reminders.cleanTime(o.optString("dailyTime", "08:00"))
+        weeklyReport = o.optBoolean("weeklyReport", false)
         C.light = lightTheme
     }
 
@@ -122,6 +130,10 @@ class MeterApp(ctx: Context) {
         o.put("eggs", eo)
         o.put("lightTheme", lightTheme)
         o.put("lowData", lowData)
+        o.put("autoLowData", autoLowData)
+        o.put("dailyReminder", dailyReminder)
+        o.put("dailyTime", dailyTime)
+        o.put("weeklyReport", weeklyReport)
         return o
     }
 
@@ -138,11 +150,38 @@ class MeterApp(ctx: Context) {
         return try {
             applyJson(JSONObject(raw.trim()))
             save()
+            try {
+                Reminders.sync(appCtx, this)
+            } catch (_: Throwable) {
+            }
             rev += 1
             true
         } catch (_: Throwable) {
             false
         }
+    }
+
+    fun updateAutoLowData(v: Boolean) {
+        autoLowData = v
+        bump()
+    }
+
+    fun updateDailyReminder(v: Boolean) {
+        dailyReminder = v
+        bump()
+        Reminders.sync(appCtx, this)
+    }
+
+    fun updateDailyTime(t: String) {
+        dailyTime = Reminders.cleanTime(t)
+        bump()
+        Reminders.sync(appCtx, this)
+    }
+
+    fun updateWeeklyReport(v: Boolean) {
+        weeklyReport = v
+        bump()
+        Reminders.sync(appCtx, this)
     }
 
     fun cycle(now: Long = System.currentTimeMillis()): Cycle = cycleFor(now, renewDay)
@@ -324,6 +363,15 @@ class MeterApp(ctx: Context) {
             changed = true
             Notifier.alert(appCtx, "Data Meter: quota finished", "You used all " + fmtMb(total) + " of this cycle's data. Add a bundle or switch to Wi-Fi.", 200)
         }
+        if (pct >= 90.0 && autoLowData && !lowData) {
+            val autoKey = c.key + "_auto90"
+            if (!fired.contains(autoKey)) {
+                fired.add(autoKey)
+                changed = true
+                lowData = true
+                Notifier.alert(appCtx, "Data Meter: low-data mode on", "You passed 90% of your data. Low-data mode turned on automatically to keep mobile data for messages only.", 250)
+            }
+        }
         val left = max(0.0, total - used)
         val budget = left / daysLeftInCycle(c.end, now)
         val todayMb = todayMobile / 1048576.0
@@ -355,6 +403,30 @@ class MeterApp(ctx: Context) {
                 }
             }
         }
+        val bundleLefts = bundleLeftList(used, quotaMb.toDouble(), activeBundles(now))
+        for (pair in bundleLefts) {
+            val b = pair.first
+            val bLeft = pair.second
+            if (used > quotaMb.toDouble() && bLeft <= b.mb * 0.5) {
+                val halfKey = c.key + "_bhalf_" + b.id
+                val nearKey = c.key + "_bnear_" + b.id
+                val doneKey = c.key + "_bdone_" + b.id
+                if (bLeft <= 0.5 && !fired.contains(doneKey)) {
+                    fired.add(doneKey)
+                    changed = true
+                    Notifier.alert(appCtx, "Data Meter: bundle used up", b.mb.toString() + " MB bundle is fully used. Add another or switch to Wi-Fi.", 760 + (b.id % 20).toInt())
+                } else if (bLeft <= b.mb * 0.2 && !fired.contains(nearKey) && !fired.contains(doneKey)) {
+                    fired.add(nearKey)
+                    changed = true
+                    val pctLeft = ((bLeft * 100.0) / b.mb.coerceAtLeast(1)).toInt()
+                    Notifier.alert(appCtx, "Data Meter: bundle almost gone", b.mb.toString() + " MB bundle has " + fmtMb(bLeft) + " left (" + pctLeft + "%). Add another or switch to Wi-Fi.", 740 + (b.id % 20).toInt())
+                } else if (bLeft > 0.5 && !fired.contains(halfKey) && !fired.contains(nearKey) && !fired.contains(doneKey)) {
+                    fired.add(halfKey)
+                    changed = true
+                    Notifier.alert(appCtx, "Data Meter: bundle half used", b.mb.toString() + " MB bundle has " + fmtMb(bLeft) + " left, under half.", 720 + (b.id % 20).toInt())
+                }
+            }
+        }
         for ((pkg, lim) in appLimits) {
             val au = apps.firstOrNull { it.pkg == pkg } ?: continue
             val appMb = au.mobile / 1048576.0
@@ -374,10 +446,15 @@ class MeterApp(ctx: Context) {
         val left = max(0.0, total - used)
         val pct = if (total > 0) (used / total * 100.0).toInt() else 0
         val budget = left / daysLeftInCycle(c.end, now)
+        val todayMbNow = todayMobile / 1048576.0
+        val todayLeft = max(0.0, budget - todayMbNow)
+        val budgetBar = if (budget > 0.0) ((todayMbNow / budget) * 100.0).toInt().coerceIn(0, 100) else 0
         appCtx.getSharedPreferences("datameter_snap", Context.MODE_PRIVATE).edit()
             .putString("left", fmtMb(left))
             .putString("budget", fmtMb(budget))
-            .putString("today", fmtMb(todayMobile / 1048576.0))
+            .putString("today", fmtMb(todayMbNow))
+            .putString("todayLeft", fmtMb(todayLeft))
+            .putInt("budgetBar", budgetBar)
             .putString("pct", "$pct%")
             .putInt("bar", pct.coerceIn(0, 100))
             .putString("cycle", cycleLabel(c))

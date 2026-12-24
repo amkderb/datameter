@@ -127,6 +127,10 @@ print('ST_QUOTA=' + str(state.get('quotaMb')))
 print('ST_RENEW=' + str(state.get('renewDay')))
 print('ST_BUNDLES=' + str(len(state.get('bundles') or [])))
 print('ST_LIMITS=' + str(len(state.get('appLimits') or {})))
+print('ST_AUTO=' + str(state.get('autoLowData')))
+print('ST_DAILY=' + str(state.get('dailyReminder')))
+print('ST_TIME=' + str(state.get('dailyTime')))
+print('ST_WEEKLY=' + str(state.get('weeklyReport')))
 PY2
 }
 
@@ -236,11 +240,20 @@ dump_ui 01-home-b
 scroll_down
 sleep 1
 dump_ui 01-home-c
-check_any "home bundles title" "BUNDLES" "$OUT/01-home.xml" "$OUT/01-home-b.xml" "$OUT/01-home-c.xml"
-check_any "home add bundle button" "+ 500 MB bundle (15 EGP)" "$OUT/01-home.xml" "$OUT/01-home-b.xml" "$OUT/01-home-c.xml"
-check_any "home top apps title" "TOP APPS" "$OUT/01-home.xml" "$OUT/01-home-b.xml" "$OUT/01-home-c.xml"
-check_any "home quick edit button" "SET DATA LIMIT" "$OUT/01-home.xml" "$OUT/01-home-b.xml" "$OUT/01-home-c.xml"
-check_any "home lowdata button" "LOW-DATA: OFF" "$OUT/01-home.xml" "$OUT/01-home-b.xml" "$OUT/01-home-c.xml"
+scroll_down
+sleep 1
+dump_ui 01-home-d
+scroll_down
+sleep 1
+dump_ui 01-home-e
+HOME1X="$OUT/01-home.xml $OUT/01-home-b.xml $OUT/01-home-c.xml $OUT/01-home-d.xml $OUT/01-home-e.xml"
+check_any "home bundles title" "BUNDLES" $HOME1X
+check_any "home add bundle button" "+ 500 MB bundle (15 EGP)" $HOME1X
+check_any "home bundle calculator" "BUNDLE CALCULATOR" $HOME1X
+check_any "home bundle calculator best" "covers it with" $HOME1X
+check_any "home top apps title" "TOP APPS" $HOME1X
+check_any "home quick edit button" "SET DATA LIMIT" $HOME1X
+check_any "home lowdata button" "LOW-DATA: OFF" $HOME1X
 scroll_top
 check "home synced" "synced" "$OUT/01-home.xml"
 check "home today budget" "TODAY vs DAILY BUDGET" "$OUT/01-home.xml"
@@ -263,6 +276,13 @@ if ! tap_text "Demo data" exact; then
 fi
 sleep 3
 dump_ui 02-more-demo-on
+# 1.5: auto low-data at 90% switch
+tap_scroll "Auto low-data at 90%" 4 || true
+sleep 2
+dump_ui 02-more-auto-on
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_AUTO)" = "True" ]; then echo "auto lowdata persisted: YES" >> "$OUT/checks.txt"; else echo "auto lowdata persisted: NO" >> "$OUT/checks.txt"; fi
 tap_text "METER" exact || true
 sleep 4
 scroll_top
@@ -275,10 +295,17 @@ dump_ui 03-home-demo-b
 scroll_down
 sleep 1
 dump_ui 03-home-demo-c
-check_any "demo top apps" "TOP APPS" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml" "$OUT/03-home-demo-c.xml"
-check_any "demo youtube row" "YouTube" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml" "$OUT/03-home-demo-c.xml"
-check_any "demo bundles title" "BUNDLES" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml" "$OUT/03-home-demo-c.xml"
-check_any "demo custom bundle button" "ADD CUSTOM BUNDLE" "$OUT/03-home-demo.xml" "$OUT/03-home-demo-b.xml" "$OUT/03-home-demo-c.xml"
+scroll_down
+sleep 1
+dump_ui 03-home-demo-d
+scroll_down
+sleep 1
+dump_ui 03-home-demo-e
+DEMOX="$OUT/03-home-demo.xml $OUT/03-home-demo-b.xml $OUT/03-home-demo-c.xml $OUT/03-home-demo-d.xml $OUT/03-home-demo-e.xml"
+check_any "demo top apps" "TOP APPS" $DEMOX
+check_any "demo youtube row" "YouTube" $DEMOX
+check_any "demo bundles title" "BUNDLES" $DEMOX
+check_any "demo custom bundle button" "ADD CUSTOM BUNDLE" $DEMOX
 scroll_top
 check "demo left stat" "LEFT" "$OUT/03-home-demo.xml"
 check "demo per day stat" "PER DAY" "$OUT/03-home-demo.xml"
@@ -318,6 +345,67 @@ dump_ui 03d-lowdata-c
 check_any "lowdata suggestion card" "LOW-DATA SUGGESTED" "$OUT/03d-lowdata-top.xml" "$OUT/03d-lowdata-b.xml" "$OUT/03d-lowdata-c.xml"
 check_any "lowdata suggest button" "TURN ON LOW-DATA" "$OUT/03d-lowdata-top.xml" "$OUT/03d-lowdata-b.xml" "$OUT/03d-lowdata-c.xml"
 shot 03-lowdata-suggest-shot 1
+# 1.5: per-app limit suggestion at 250 MB plan
+tap_text "APPS" exact || true
+sleep 3
+dump_ui 03e-apps-suggest
+scroll_down
+sleep 1
+dump_ui 03e-apps-suggest-b
+check_any "limit suggested card" "LIMIT SUGGESTED" "$OUT/03e-apps-suggest.xml" "$OUT/03e-apps-suggest-b.xml"
+check_any "limit suggested button" "SET LIMIT ·" "$OUT/03e-apps-suggest.xml" "$OUT/03e-apps-suggest-b.xml"
+tap_text "METER" exact || true
+sleep 2
+scroll_top
+sleep 1
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+tap_text "750 MB" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 3
+scroll_top
+# 1.5: auto low-data at 90% turns on by itself at 250 MB
+tap_text "MORE" exact || true
+sleep 3
+scroll_top
+tap_scroll "Auto low-data at 90%" 4 || true
+sleep 2
+dump_ui 03f-auto-on
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_AUTO)" = "True" ]; then echo "auto lowdata persisted: YES" >> "$OUT/checks.txt"; else echo "auto lowdata persisted: NO" >> "$OUT/checks.txt"; fi
+tap_text "METER" exact || true
+sleep 3
+scroll_top
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+tap_text "250 MB" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 4
+scroll_top
+dump_ui 03f-auto-top
+scroll_down
+sleep 1
+dump_ui 03f-auto-b
+scroll_down
+sleep 1
+dump_ui 03f-auto-c
+check_any "auto lowdata card" "LOW-DATA MODE ON" "$OUT/03f-auto-top.xml" "$OUT/03f-auto-b.xml" "$OUT/03f-auto-c.xml"
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_LOW)" = "True" ]; then echo "auto lowdata fired: YES" >> "$OUT/checks.txt"; else echo "auto lowdata fired: NO" >> "$OUT/checks.txt"; fi
+adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: low-data mode on" > "$OUT/autolow-notif.txt" || true
+if [ -s "$OUT/autolow-notif.txt" ]; then echo "auto lowdata notified: YES" >> "$OUT/checks.txt"; else echo "auto lowdata notified: NO" >> "$OUT/checks.txt"; fi
+shot 03-auto-lowdata-shot 1
+scroll_top
+sleep 1
+tap_scroll "TURN OFF" 4 || true
+sleep 3
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_LOW)" = "False" ]; then echo "auto lowdata off persisted: YES" >> "$OUT/checks.txt"; else echo "auto lowdata off persisted: NO" >> "$OUT/checks.txt"; fi
 scroll_top
 sleep 1
 tap_scroll "SET DATA LIMIT" 4 || true
@@ -355,8 +443,14 @@ dump_ui 04d-custom-added
 scroll_down
 sleep 1
 dump_ui 04d-custom-added-b
-check_any "custom bundle added total" "1000 MB bundles" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml"
-check_any "bundle left line total" "Bundles left: 1000 MB of 1000 MB" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml"
+scroll_down
+sleep 1
+dump_ui 04d-custom-added-c
+BUNX="$OUT/04-bundle.xml $OUT/04-bundle-b.xml $OUT/04d-custom-added.xml $OUT/04d-custom-added-b.xml $OUT/04d-custom-added-c.xml"
+check_any "custom bundle added total" "1000 MB bundles" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml" "$OUT/04d-custom-added-c.xml"
+check_any "bundle left line total" "Bundles left: 1000 MB of 1000 MB" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml" "$OUT/04d-custom-added-c.xml"
+check_any "bundle calculator card" "BUNDLE CALCULATOR" $BUNX
+check_any "bundle calculator best line" "covers it with" $BUNX
 shot 04-custom-shot 1
 # 1.3: the 6 hour custom bundle is in its last 6 hours, so the ending-soon alert fires
 adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: bundle ending soon" > "$OUT/bundlenotif.txt" || true
@@ -409,6 +503,17 @@ check_any "app detail chart chips" "BOTH" "$OUT/07b-appdetail.xml" "$OUT/07b-app
 check_any "app detail alert limit" "ALERT LIMIT" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
 check_any "app detail avg line" "Dashed line" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
 shot 07-appdetail-shot 1
+# 1.5: app detail last 30 days
+tap_text "30 DAYS" exact || true
+sleep 6
+dump_ui 07b2-appdetail-30
+scroll_down
+sleep 1
+dump_ui 07b2-appdetail-30-b
+check_any "app detail 30 days title" "LAST 30 DAYS · DAILY MOBILE MB" "$OUT/07b2-appdetail-30.xml" "$OUT/07b2-appdetail-30-b.xml"
+check_any "app detail 30 days avg" "Dashed line" "$OUT/07b2-appdetail-30.xml" "$OUT/07b2-appdetail-30-b.xml"
+scroll_top
+sleep 1
 tap_text "← BACK" exact || true
 sleep 2
 tap_text "SET ALERT LIMIT" exact || true
@@ -422,8 +527,7 @@ dump_ui 07-apps-limit-set
 check_any "app limit set row" "EDIT LIMIT · 100 MB" "$OUT/07-apps-limit-set.xml" "$OUT/07-apps.xml"
 check_any "app limit shown in row" "alert at 100 MB" "$OUT/07-apps-limit-set.xml" "$OUT/07-apps.xml"
 shot 07-apps-limit-shot 1
-adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: YouTube hit 100 MB" > "$OUT/appnotif.txt" || true
-if [ -s "$OUT/appnotif.txt" ]; then echo "app limit alert fired: YES" >> "$OUT/checks.txt"; else echo "app limit alert fired: NO" >> "$OUT/checks.txt"; fi
+# 1.5: the app limit notification is checked later from the final notification dump (timing race fix)
 # 1.4: LAST 7 DAYS card at the bottom of APPS
 scroll_top
 sleep 1
@@ -456,6 +560,14 @@ check "history wifi chart" "THIS CYCLE · DAILY WI-FI MB" "$OUT/08-history-wifi.
 shot 08-history-wifi-shot 1
 tap_text "MOBILE" exact || true
 sleep 1
+# 1.5: history 30 day view toggle
+tap_text "30 DAYS" exact || true
+sleep 2
+dump_ui 08-history-30
+check_any "history 30 days chart" "LAST 30 DAYS · DAILY MOBILE MB" "$OUT/08-history-30.xml"
+shot 08-history-30-shot 1
+tap_text "THIS CYCLE" exact || true
+sleep 2
 # 1.3: week compare, today by hour heatmap and cycle report sit below the daily chart
 scroll_down
 sleep 1
@@ -469,16 +581,25 @@ dump_ui 08-history-d
 scroll_down
 sleep 1
 dump_ui 08-history-e
-HISTX="$OUT/08-history.xml $OUT/08-history-b.xml $OUT/08-history-c.xml $OUT/08-history-d.xml $OUT/08-history-e.xml"
+scroll_down
+sleep 1
+dump_ui 08-history-f
+scroll_down
+sleep 1
+dump_ui 08-history-g
+HISTX="$OUT/08-history.xml $OUT/08-history-b.xml $OUT/08-history-c.xml $OUT/08-history-d.xml $OUT/08-history-e.xml $OUT/08-history-f.xml $OUT/08-history-g.xml"
 check_any "history quota compare" "of 750 MB plan" $HISTX
 check_any "history week compare" "THIS WEEK vs LAST WEEK" $HISTX
+check_any "history weekly report" "WEEKLY REPORT" $HISTX
+check_any "history weekly send button" "SEND WEEKLY REPORT" $HISTX
 check_any "history hour heat" "TODAY BY HOUR" $HISTX
 check_any "history hour heat 24h" "23:00" $HISTX
 check_any "history cycle report" "CYCLE REPORT" $HISTX
 check_any "history rank" "vs the safe pace" $HISTX
 check_any "history best day" "BEST DAY" $HISTX
 check_any "history busiest app" "BUSIEST APP" $HISTX
-check_any "history six" "LAST 6 CYCLES" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml" "$OUT/08-history-e.xml"
+check_any "history six" "LAST 6 CYCLES" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml" "$OUT/08-history-e.xml" "$OUT/08-history-f.xml" "$OUT/08-history-g.xml"
+check_any "history cycles chart" "CYCLES VS PLAN" $HISTX
 check_any "history report card button" "SHARE REPORT CARD" $HISTX
 shot 08-history-report-shot 1
 # 1.4: share the report card PNG, dismiss the share sheet, check the file was written
@@ -491,6 +612,55 @@ sleep 1
 adb shell ls /sdcard/Android/data/$PKG/files/exports 2>/dev/null | tr -d '\r' > "$OUT/report_ls.txt" || true
 if [ ! -s "$OUT/report_ls.txt" ]; then adb shell run-as $PKG ls files/exports 2>/dev/null | tr -d '\r' > "$OUT/report_ls.txt" || true; fi
 if grep -qi "datameter-report" "$OUT/report_ls.txt"; then echo "report card png written: YES" >> "$OUT/checks.txt"; else echo "report card png written: NO" >> "$OUT/checks.txt"; fi
+# 1.5: send the weekly report notification from the History card
+scroll_top
+sleep 1
+tap_scroll "SEND WEEKLY REPORT" 8 || true
+sleep 2
+adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: weekly report" > "$OUT/weeklynotif.txt" || true
+if [ -s "$OUT/weeklynotif.txt" ]; then echo "weekly report notified: YES" >> "$OUT/checks.txt"; else echo "weekly report notified: NO" >> "$OUT/checks.txt"; fi
+
+# ---------- 7b. 1.5: low quota shows the bundle almost-gone warning ----------
+tap_text "METER" exact || true
+sleep 3
+scroll_top
+sleep 1
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+tap_text "750" exact || true
+sleep 1
+adb shell input keyevent 123 || true
+sleep 1
+adb shell input keyevent 67 || true
+adb shell input keyevent 67 || true
+adb shell input keyevent 67 || true
+adb shell input text "1" || true
+sleep 1
+kb_off
+tap_text "SAVE" exact || true
+sleep 4
+scroll_top
+sleep 1
+dump_ui 07d-low-top
+scroll_down
+sleep 1
+dump_ui 07d-low-b
+scroll_down
+sleep 1
+dump_ui 07d-low-c
+check_any "bundle almost gone label" "ALMOST GONE" "$OUT/07d-low-top.xml" "$OUT/07d-low-b.xml" "$OUT/07d-low-c.xml"
+adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: bundle almost gone" > "$OUT/bundlewarn-notif.txt" || true
+if [ -s "$OUT/bundlewarn-notif.txt" ]; then echo "bundle warning notified: YES" >> "$OUT/checks.txt"; else echo "bundle warning notified: NO" >> "$OUT/checks.txt"; fi
+shot 07d-bundle-warn-shot 1
+scroll_top
+sleep 1
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+tap_text "750 MB" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 3
+scroll_top
 
 # ---------- 8. MORE / settings ----------
 tap_text "MORE" exact || true
@@ -498,8 +668,23 @@ sleep 3
 scroll_top
 dump_ui 09-more
 check_any "more plan saved banner" "Plan saved: 750 MB on day 10" "$OUT/09-more.xml"
-check "more live toggle" "Live notification" "$OUT/09-more.xml"
-check_any "more lowdata toggle" "Low-data mode" "$OUT/09-more.xml" "$OUT/09-more-b.xml"
+# 1.5: carrier preset
+tap_scroll "VODAFONE 750 MB" 4 || true
+sleep 2
+scroll_top
+sleep 1
+dump_ui 09a-preset
+check_any "carrier preset banner" "Preset saved: Vodafone 750 MB" "$OUT/09a-preset.xml" "$OUT/09-more.xml"
+scroll_top
+sleep 1
+dump_ui 09-more2
+check_any "more live toggle" "Live notification" "$OUT/09-more.xml" "$OUT/09-more2.xml" "$OUT/09-more-b.xml"
+check_any "more lowdata toggle" "Low-data mode" "$OUT/09-more2.xml" "$OUT/09-more-b.xml"
+check_any "more auto lowdata switch" "Auto low-data at 90%" "$OUT/09-more2.xml" "$OUT/09-more-b.xml"
+check_any "more daily reminder switch" "Daily budget reminder" "$OUT/09-more2.xml" "$OUT/09-more-b.xml"
+check_any "more weekly report switch" "Weekly report" "$OUT/09-more2.xml" "$OUT/09-more-b.xml"
+check_any "more carrier presets" "CARRIER PRESETS" "$OUT/09-more.xml" "$OUT/09-more2.xml"
+check_any "more preset vodafone" "VODAFONE 750 MB" "$OUT/09-more.xml" "$OUT/09-more2.xml" "$OUT/09a-preset.xml"
 scroll_down
 dump_ui 09-more-b
 scroll_down
@@ -510,12 +695,16 @@ scroll_down
 dump_ui 09-more-e
 scroll_down
 dump_ui 09-more-f
-MOREX="$OUT/09-more.xml $OUT/09-more-b.xml $OUT/09-more-c.xml $OUT/09-more-d.xml $OUT/09-more-e.xml $OUT/09-more-f.xml"
+scroll_down
+dump_ui 09-more-g
+scroll_down
+dump_ui 09-more-h
+MOREX="$OUT/09-more.xml $OUT/09-more2.xml $OUT/09a-preset.xml $OUT/09-more-b.xml $OUT/09-more-c.xml $OUT/09-more-d.xml $OUT/09-more-e.xml $OUT/09-more-f.xml $OUT/09-more-g.xml $OUT/09-more-h.xml"
 check_any "more permissions" "PERMISSIONS" $MOREX
 check_any "more export" "EXPORT CSV" $MOREX
 check_any "more ask pally" "ASK PALLY ABOUT MY DATA" $MOREX
 check_any "more tips button" "WHAT USES DATA" $MOREX
-check_any "more about version" "DATA METER v1.4" $MOREX
+check_any "more about version" "DATA METER v1.5" $MOREX
 check_any "more apps csv" "APPS CSV" $MOREX
 check_any "more tile tip" "Quick Settings" $MOREX
 check_any "more display light" "Light theme" $MOREX
@@ -544,12 +733,34 @@ prefs_dump
 prefs_checks
 if [ "$(st_val ST_LIGHT)" = "False" ]; then echo "light theme off persisted: YES" >> "$OUT/checks.txt"; else echo "light theme off persisted: NO" >> "$OUT/checks.txt"; fi
 
+# 1.5: daily budget reminder switch, SEND NOW notification, weekly report switch
+scroll_top
+sleep 1
+tap_scroll "Daily budget reminder" 4 || true
+sleep 2
+dump_ui 09i-daily-on
+tap_scroll "SEND NOW" 3 || true
+sleep 2
+adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: daily budget" > "$OUT/dailybudget-notif.txt" || true
+if [ -s "$OUT/dailybudget-notif.txt" ]; then echo "daily budget reminder notified: YES" >> "$OUT/checks.txt"; else echo "daily budget reminder notified: NO" >> "$OUT/checks.txt"; fi
+scroll_top
+sleep 1
+tap_scroll "Weekly report" 4 || true
+sleep 2
+prefs_dump
+prefs_checks
+if [ "$(st_val ST_DAILY)" = "True" ]; then echo "daily reminder persisted: YES" >> "$OUT/checks.txt"; else echo "daily reminder persisted: NO" >> "$OUT/checks.txt"; fi
+if [ "$(st_val ST_WEEKLY)" = "True" ]; then echo "weekly report persisted: YES" >> "$OUT/checks.txt"; else echo "weekly report persisted: NO" >> "$OUT/checks.txt"; fi
+if [ "$(st_val ST_TIME)" = "08:00" ]; then echo "daily reminder time saved: YES" >> "$OUT/checks.txt"; else echo "daily reminder time saved: NO" >> "$OUT/checks.txt"; fi
+adb shell dumpsys alarm 2>/dev/null | grep -F "$PKG" > "$OUT/alarm.txt" || true
+if [ -s "$OUT/alarm.txt" ]; then echo "reminders scheduled: YES" >> "$OUT/checks.txt"; else echo "reminders scheduled: NO" >> "$OUT/checks.txt"; fi
+
 # 1.3: egg log screen (never sent as a shot)
 tap_scroll "EGG LOG" 6 || true
 sleep 2
 dump_ui 09h-egglog
 check_any "egg log title" "EGG LOG" "$OUT/09h-egglog.xml"
-check_any "egg log counter" "/148" "$OUT/09h-egglog.xml"
+check_any "egg log counter" "/171" "$OUT/09h-egglog.xml"
 check_any "egg log hidden slots" "???" "$OUT/09h-egglog.xml"
 tap_text "← BACK" exact || true
 sleep 2
@@ -621,6 +832,10 @@ sleep 2
 # ---------- 11. live notification and widget provider ----------
 adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter" > "$OUT/notif.txt" || true
 if [ -s "$OUT/notif.txt" ]; then echo "live notification present: YES" >> "$OUT/checks.txt"; else echo "live notification present: NO" >> "$OUT/checks.txt"; fi
+if grep -qF "Data Meter: YouTube hit 100 MB" "$OUT/notif.txt" 2>/dev/null; then echo "app limit alert fired: YES" >> "$OUT/checks.txt"; else echo "app limit alert fired: NO" >> "$OUT/checks.txt"; fi
+adb shell run-as "$PKG" cat shared_prefs/datameter_snap.xml 2>/dev/null | tr -d '\r' > "$OUT/snap.xml" || true
+if grep -qF 'name="todayLeft"' "$OUT/snap.xml"; then echo "widget today left synced: YES" >> "$OUT/checks.txt"; else echo "widget today left synced: NO" >> "$OUT/checks.txt"; fi
+if grep -qF 'name="budgetBar"' "$OUT/snap.xml"; then echo "widget budget bar synced: YES" >> "$OUT/checks.txt"; else echo "widget budget bar synced: NO" >> "$OUT/checks.txt"; fi
 adb shell dumpsys appwidget 2>/dev/null | grep -F "$PKG" > "$OUT/widget.txt" || true
 if [ -s "$OUT/widget.txt" ]; then echo "widget provider registered: YES" >> "$OUT/checks.txt"; else echo "widget provider registered: NO" >> "$OUT/checks.txt"; fi
 adb shell dumpsys package "$PKG" 2>/dev/null | grep -F "MeterTile" > "$OUT/tile.txt" || true

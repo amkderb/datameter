@@ -60,6 +60,15 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
     var renewText by remember { mutableStateOf(app.renewDay.toString()) }
     var showRestore by remember { mutableStateOf(false) }
     var backupText by remember { mutableStateOf("") }
+    var remTime by remember { mutableStateOf(app.dailyTime) }
+    val applyPreset: (String, Int) -> Unit = { label, mb ->
+        app.savePlan(mb, app.renewDay)
+        quotaText = app.quotaMb.toString()
+        renewText = app.renewDay.toString()
+        app.exportMsg = "Preset saved: " + label
+        Eggs.fire(app, "carrier_preset")
+        scope.launch { app.refreshNow() }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("MORE", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
@@ -79,6 +88,16 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
             PField(renewText, { renewText = it.filter { ch -> ch.isDigit() } }, "10", numeric = true)
             Spacer(Modifier.height(4.dp))
             Text("Any day 1-31. Days 29-31 use the last day of shorter months.", color = C.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            FieldLabel("CARRIER PRESETS")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                PChip("VODAFONE 750 MB", false) { applyPreset("Vodafone 750 MB", 750) }
+                PChip("ETISALAT 1 GB", false) { applyPreset("Etisalat 1 GB", 1000) }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                PChip("ORANGE 750 MB", false) { applyPreset("Orange 750 MB", 750) }
+                PChip("WE 1 GB", false) { applyPreset("WE 1 GB", 1000) }
+            }
             Spacer(Modifier.height(10.dp))
             PButton("SAVE PLAN", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
                 val q = quotaText.toIntOrNull() ?: app.quotaMb
@@ -109,7 +128,40 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
                 Eggs.fire(app, if (v) "lowdata_on" else "lowdata_off")
                 scope.launch { app.refreshNow() }
             }
-            Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, when today's usage is over your daily budget, when the pace says you'll run out early, and for any per-app limit you set.", color = C.Muted, fontSize = 11.sp)
+            SwitchRow("Auto low-data at 90%", "Turns low-data mode on by itself when you pass 90% of your data", app.autoLowData) { v ->
+                app.updateAutoLowData(v)
+                Eggs.fire(app, if (v) "auto_low_on" else "auto_low_off")
+                scope.launch { app.refreshNow() }
+            }
+            SwitchRow("Daily budget reminder", "A notification at your time with today's budget left", app.dailyReminder) { v ->
+                app.updateDailyReminder(v)
+                Eggs.fire(app, if (v) "daily_rem_on" else "daily_rem_off")
+                scope.launch { app.refreshNow() }
+            }
+            if (app.dailyReminder) {
+                FieldLabel("REMINDER TIME (HH:MM)")
+                PField(remTime, { remTime = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) }, "08:00")
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PButton("SAVE TIME", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                        app.updateDailyTime(remTime)
+                        remTime = app.dailyTime
+                        app.exportMsg = "Daily reminder at " + app.dailyTime
+                        app.rev += 1
+                    }
+                    PGhostButton("SEND NOW", C.Gold, Modifier.weight(1f)) {
+                        Reminders.postDailyNow(ctx, app)
+                        Eggs.fire(app, "reminder_test")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+            SwitchRow("Weekly report", "Sunday 18:00 notification with the last 7 days", app.weeklyReport) { v ->
+                app.updateWeeklyReport(v)
+                Eggs.fire(app, "weekly_switch")
+                scope.launch { app.refreshNow() }
+            }
+            Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, when today's usage is over your daily budget, when the pace says you'll run out early, when a bundle passes half, 80% or runs out, and for any per-app limit you set.", color = C.Muted, fontSize = 11.sp)
             Spacer(Modifier.height(4.dp))
             Text("Tip: add Data Meter to your Quick Settings panel (pull down twice, edit tiles) for a percent-left tile that opens the app.", color = C.Muted, fontSize = 11.sp)
         }
@@ -224,6 +276,8 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
                 Eggs.fire(app, "ask_pally")
                 Exports.shareText(ctx, pallySummary(app))
             }
+            Spacer(Modifier.height(6.dp))
+            Text("Backup JSON includes plan, bundles, history, limits, reminders and eggs. Restore it on any install to bring everything back.", color = C.Muted, fontSize = 11.sp)
         }
 
         Spacer(Modifier.height(10.dp))

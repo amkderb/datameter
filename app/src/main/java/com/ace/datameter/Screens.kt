@@ -238,6 +238,9 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                         Column(Modifier.weight(1f)) {
                             Text(expLabel, color = C.Muted, fontSize = 11.sp)
                             Text(fmtMb(bLeft) + " left", color = if (bLeft <= 0.0) C.Danger else C.Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (bLeft <= b.mb * 0.2) {
+                                Text(if (bLeft <= 0.5) "USED UP" else "ALMOST GONE", color = C.Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                         Text("REMOVE", color = C.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                             app.removeBundle(b.id)
@@ -266,6 +269,26 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Text("Bundles left: " + fmtMb(bLeft.toDouble()) + " of " + fmtMb(bTotal.toDouble()), color = if (bTotal > 0 && bLeft <= 0) C.Danger else C.Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { Eggs.fire(app, "bundle_left") })
                 Spacer(Modifier.height(2.dp))
                 Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + bTotal + " MB bundles)", color = C.Muted, fontSize = 11.sp)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            val needBundle = if (over) usedMb - totalQuota.toDouble() else max(0.0, fc.projectedCycleMb - totalQuota.toDouble())
+            val bCount = kotlin.math.ceil(needBundle / 500.0).toInt().coerceAtLeast(1)
+            DCard(accent = C.Cyan, modifier = Modifier.clickable { Eggs.fire(app, "calc_tap") }) {
+                SectionTitle("BUNDLE CALCULATOR", if (needBundle > 0.5) "best: " + bCount + " × 500 MB" else "no bundle needed")
+                if (needBundle <= 0.5) {
+                    Text("At this pace you finish inside your " + fmtMb(totalQuota.toDouble()) + " quota by renewal. No bundle needed.", color = C.Mint, fontSize = 13.sp)
+                } else {
+                    Text("At this pace you'll be " + fmtMb(needBundle) + " over by renewal.", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("Best: " + bCount + " × 500 MB bundle = " + (bCount * 15) + " EGP for " + fmtMb(bCount * 500.0) + ", covers it with " + fmtMb(bCount * 500.0 - needBundle) + " spare.", color = C.Text, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    PButton("ADD " + bCount + " × 500 MB (" + (bCount * 15) + " EGP)", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                        for (i in 0 until bCount) app.addBundle(500, 15)
+                        Eggs.fire(app, "calc_add")
+                        scope.launch { app.refreshNow() }
+                    }
+                }
             }
         }
 

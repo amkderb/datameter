@@ -388,3 +388,34 @@ fun HourHeat(values: List<Float>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+fun CycleChart(values: List<Float>, quota: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(110.dp)) {
+        val maxV = maxOf(values.maxOrNull() ?: 0f, quota, 1f)
+        val n = values.size.coerceAtLeast(1)
+        val gap = 6.dp.toPx()
+        val bw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(2f)
+        for (i in values.indices) {
+            val h = (values[i] / maxV) * (size.height - 6.dp.toPx())
+            val x = i * (bw + gap)
+            val over = values[i] > quota
+            drawRoundRect(
+                color = if (over) C.Danger else if (i == values.size - 1) C.Gold else C.Emerald,
+                topLeft = Offset(x, size.height - h.coerceAtLeast(1f)),
+                size = Size(bw, h.coerceAtLeast(1f)),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+        }
+        if (quota > 0f) {
+            val y = size.height - ((quota / maxV).coerceIn(0f, 1f) * (size.height - 6.dp.toPx()))
+            val dash = 7.dp.toPx()
+            val space = 5.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(color = C.Gold, start = Offset(x, y), end = Offset(minOf(x + dash, size.width), y), strokeWidth = 2.dp.toPx())
+                x += dash + space
+            }
+        }
+    }
+}

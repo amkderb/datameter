@@ -8,7 +8,19 @@ A data usage meter for Android: tracks mobile data and Wi-Fi separately and merg
 - Numbers come from Android's NetworkStatsManager (Usage Access permission on this phone). A demo mode gives sample numbers for previews.
 - Android 11+ does not let a normal app switch mobile data off without root, so Data Meter warns you and gives a one-tap shortcut to the phone's data settings instead.
 - Builds: GitHub Actions `Build APK` publishes signed APKs to release `latest`; `Gauntlet` runs emulator UI tests.
-- Version 1.4 (versionCode 5).
+- Version 1.5 (versionCode 6).
+
+What is new in 1.5:
+- Bundle calculator card: at your current pace it says how much you'll be over by renewal and the cheapest number of 500 MB bundles that covers it, with one tap to add them.
+- Bundle warnings: a bundle sends an alert when it passes half used, when it's almost gone (under 20% left, shown as ALMOST GONE on the card) and when it's used up.
+- Auto low-data at 90%: a switch in MORE that turns low-data mode on by itself when you pass 90% of your data.
+- Daily budget reminder: pick a time (HH:MM) and get a notification each day with today's usage, budget and what's left today; SEND NOW tests it.
+- Weekly report: a card on HISTORY with the last 7 days (mobile, wi-fi, a day, top app) and a SEND WEEKLY REPORT notification; a Sunday 18:00 notification can be switched on in MORE.
+- Per-app limit suggestion: when an app with no limit passes 50% of your plan, the APPS tab suggests a limit and sets it in one tap.
+- History and app detail 30 DAYS toggle next to THIS CYCLE; the LAST 6 CYCLES card gets a CYCLES VS PLAN chart with a dashed plan line.
+- Carrier presets (VODAFONE 750 MB, ETISALAT 1 GB, ORANGE 750 MB, WE 1 GB) in MORE > PLAN.
+- Widget shows today's remaining budget and a daily budget bar next to the cycle bar; Backup JSON now includes the reminder and auto low-data settings.
+- 171 hidden eggs (23 new for the 1.5 additions), daily hint in MORE and the egg log.
 
 What is new in 1.4:
 - Renewal day accepts 1-31: days 29-31 clamp to the last day of shorter months, so a plan that renews on the 30th works all year.

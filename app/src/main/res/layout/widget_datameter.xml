@@ -52,12 +52,32 @@
         android:textColor="#8CA3BF"
         android:textSize="11sp" />
 
+    <TextView
+        android:id="@+id/widget_todayleft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Today — left"
+        android:textColor="#34D399"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <ProgressBar
+        android:id="@+id/widget_budgetbar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="4dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="#1F3B60"
+        android:progressTint="#F4C95D" />
+
     <ProgressBar
         android:id="@+id/widget_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="6dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#1F3B60"

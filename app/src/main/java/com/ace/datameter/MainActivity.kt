@@ -58,6 +58,10 @@ fun MeterRoot(resumeTick: Int) {
             }
         }
         if (app.liveNotif) MeterService.start(ctx)
+        try {
+            Reminders.sync(ctx, app)
+        } catch (_: Throwable) {
+        }
     }
 
     LaunchedEffect(resumeTick) {

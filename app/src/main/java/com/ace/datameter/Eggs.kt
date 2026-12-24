@@ -121,6 +121,20 @@ object Eggs {
         add("lowdata_suggest", "Low-Data Nudge", "See the low-data suggestion card", "See the suggestion card twice")
         add("wifi_proj", "Wi-Fi Pace", "Tap the Wi-Fi projection", "Tap the Wi-Fi projection twice")
         add("both_saved", "Wi-Fi Free", "Tap the BOTH card Wi-Fi line", "Tap the BOTH card line twice")
+        // 1.5 additions
+        add("calc_tap", "Calculator Tap", "Tap the bundle calculator", "Tap the bundle calculator twice")
+        add("calc_add", "Calculator Add", "Use the bundle calculator's add button")
+        add("range30", "30 Days", "Switch History to 30 days", "Switch History to 30 days again")
+        add("app30", "App 30 Days", "Open an app's last 30 days", "Open app 30 days twice")
+        add("reminder_test", "Budget Nudge", "Send the daily budget reminder now", "Send it twice")
+        add("carrier_preset", "Carrier Preset", "Tap a carrier preset", "Tap a carrier preset twice")
+        add("auto_low_on", "Auto Low-Data", "Turn auto low-data at 90% on", "Auto low-data twice")
+        add("auto_low_off", "Auto Low Off", "Turn auto low-data off")
+        add("daily_rem_on", "Daily Reminder", "Turn the daily budget reminder on", "Daily reminder twice")
+        add("daily_rem_off", "Reminder Off", "Turn the daily reminder off")
+        add("weekly_switch", "Weekly Switch", "Turn the weekly report on", "Weekly report switch twice")
+        add("weekly_send", "Weekly Report", "Send the weekly report", "Send the weekly report twice")
+        add("limit_suggest", "Limit Suggested", "Tap the suggested app limit", "Tap the suggested limit twice")
     }
 
     val all: List<Egg> get() = catalog
