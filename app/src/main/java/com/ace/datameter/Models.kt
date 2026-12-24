@@ -35,20 +35,38 @@ fun fmtTime(ms: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date
 
 fun fmtDateTimeShort(ms: Long): String = SimpleDateFormat("d MMM HH:mm", Locale.US).format(Date(ms))
 
+fun clampCycleDay(year: Int, month: Int, day: Int): Int {
+    val cal = Calendar.getInstance()
+    cal.set(year, month, 1)
+    return day.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH)).coerceAtLeast(1)
+}
+
 fun cycleFor(now: Long, renewDay: Int): Cycle {
-    val d = renewDay.coerceIn(1, 28)
+    val d = renewDay.coerceIn(1, 31)
     val cal = Calendar.getInstance()
     cal.timeInMillis = now
     cal.set(Calendar.HOUR_OF_DAY, 0)
     cal.set(Calendar.MINUTE, 0)
     cal.set(Calendar.SECOND, 0)
     cal.set(Calendar.MILLISECOND, 0)
+    val y = cal.get(Calendar.YEAR)
+    val mo = cal.get(Calendar.MONTH)
     val start = Calendar.getInstance()
-    start.set(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), d, 0, 0, 0)
+    start.set(y, mo, clampCycleDay(y, mo, d), 0, 0, 0)
     start.set(Calendar.MILLISECOND, 0)
-    if (cal.timeInMillis < start.timeInMillis) start.add(Calendar.MONTH, -1)
-    val end = start.clone() as Calendar
-    end.add(Calendar.MONTH, 1)
+    if (cal.timeInMillis < start.timeInMillis) {
+        val pm = if (mo == 0) 11 else mo - 1
+        val py = if (mo == 0) y - 1 else y
+        start.set(py, pm, clampCycleDay(py, pm, d), 0, 0, 0)
+        start.set(Calendar.MILLISECOND, 0)
+    }
+    val sy = start.get(Calendar.YEAR)
+    val sm = start.get(Calendar.MONTH)
+    val em = (sm + 1) % 12
+    val ey = sy + (sm + 1) / 12
+    val end = Calendar.getInstance()
+    end.set(ey, em, clampCycleDay(ey, em, d), 0, 0, 0)
+    end.set(Calendar.MILLISECOND, 0)
     return Cycle(start.timeInMillis, end.timeInMillis, dayKey(start.timeInMillis))
 }
 
@@ -100,6 +118,17 @@ fun cycleBytes(daily: Map<String, Pair<Long, Long>>, c: Cycle): Pair<Long, Long>
         }
     }
     return m to w
+}
+
+fun bundleLeftList(usedMb: Double, quotaMb: Int, bundles: List<Bundle>): List<Pair<Bundle, Double>> {
+    var over = (usedMb - quotaMb).coerceAtLeast(0.0)
+    val out = ArrayList<Pair<Bundle, Double>>()
+    for (b in bundles) {
+        val usedHere = minOf(b.mb.toDouble(), over)
+        over -= usedHere
+        out.add(b to (b.mb - usedHere).coerceAtLeast(0.0))
+    }
+    return out
 }
 
 fun modeName(mode: Int): String = when (mode) {

@@ -154,6 +154,13 @@ class MeterApp(ctx: Context) {
 
     fun bundleMb(now: Long = System.currentTimeMillis()): Int = activeBundles(now).sumOf { it.mb }
 
+    fun bundleLeftMb(now: Long = System.currentTimeMillis()): Int {
+        val total = bundleMb(now)
+        if (total <= 0) return 0
+        val over = (usedMobileMb() - quotaMb).coerceAtLeast(0.0)
+        return (total - over).coerceAtLeast(0.0).toInt()
+    }
+
     fun totalQuotaMb(now: Long = System.currentTimeMillis()): Int = quotaMb + bundleMb(now)
 
     fun usedMobileMb(): Double = mobileBytes / 1048576.0
@@ -208,7 +215,7 @@ class MeterApp(ctx: Context) {
 
     fun savePlan(quota: Int, renew: Int) {
         quotaMb = quota.coerceIn(1, 1000000)
-        renewDay = renew.coerceIn(1, 28)
+        renewDay = renew.coerceIn(1, 31)
         bump()
     }
 
@@ -216,6 +223,9 @@ class MeterApp(ctx: Context) {
         lightTheme = v
         C.light = v
         bump()
+        val now = System.currentTimeMillis()
+        pushSnapshot(now, cycle(now))
+        MeterWidget.updateAll(appCtx)
     }
 
     fun toggleLowData(v: Boolean) {
@@ -373,6 +383,7 @@ class MeterApp(ctx: Context) {
             .putString("cycle", cycleLabel(c))
             .putString("mode", if (demo) "DEMO" else "LIVE")
             .putString("at", fmtTime(now))
+            .putBoolean("light", lightTheme)
             .apply()
         MeterTile.refresh(appCtx)
     }

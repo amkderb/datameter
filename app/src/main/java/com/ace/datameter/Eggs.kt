@@ -114,6 +114,13 @@ object Eggs {
         add("day1", "Day One", "Open Data Meter on the 1st of a month")
         add("day10", "Renewal Zone", "Open Data Meter on the 10th")
         add("day28", "Day 28", "Open Data Meter on the 28th")
+        // 1.4 additions
+        add("report_card", "Report Card", "Share the cycle report card", "Share the report card twice")
+        add("week7_apps", "Week Apps", "Check the last 7 days apps", "Check the last 7 days twice")
+        add("bundle_left", "Bundle Left", "Tap the bundles left line", "Tap the bundles left line twice")
+        add("lowdata_suggest", "Low-Data Nudge", "See the low-data suggestion card", "See the suggestion card twice")
+        add("wifi_proj", "Wi-Fi Pace", "Tap the Wi-Fi projection", "Tap the Wi-Fi projection twice")
+        add("both_saved", "Wi-Fi Free", "Tap the BOTH card Wi-Fi line", "Tap the BOTH card line twice")
     }
 
     val all: List<Egg> get() = catalog

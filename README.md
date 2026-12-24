@@ -8,7 +8,19 @@ A data usage meter for Android: tracks mobile data and Wi-Fi separately and merg
 - Numbers come from Android's NetworkStatsManager (Usage Access permission on this phone). A demo mode gives sample numbers for previews.
 - Android 11+ does not let a normal app switch mobile data off without root, so Data Meter warns you and gives a one-tap shortcut to the phone's data settings instead.
 - Builds: GitHub Actions `Build APK` publishes signed APKs to release `latest`; `Gauntlet` runs emulator UI tests.
-- Version 1.3 (versionCode 4).
+- Version 1.4 (versionCode 5).
+
+What is new in 1.4:
+- Renewal day accepts 1-31: days 29-31 clamp to the last day of shorter months, so a plan that renews on the 30th works all year.
+- Bundle remaining detail: each bundle shows how much of it is left (usage above your plan quota eats bundles first) and the BUNDLES card shows "Bundles left: X of Y".
+- History chart average line: a dashed line marks the daily average on the History and app detail charts.
+- Wi-Fi pace and projection on the WI-FI tab; the BOTH tab notes how much data Wi-Fi carried without touching the plan.
+- Low-data suggestion card once you pass 80% of the cycle quota (one tap turns low-data mode on).
+- Quick plan presets in the quick edit dialog (250 MB, 500 MB, 750 MB, 1 GB, 2 GB, 5 GB).
+- APPS tab LAST 7 DAYS card: top 5 apps by mobile + wi-fi over the last 7 days.
+- Share a cycle report card image (PNG) from the CYCLE REPORT card.
+- The home-screen widget follows the light theme and resizes down smaller (140 x 90 dp).
+- 148 hidden eggs (12 new for the 1.4 additions), daily hint in MORE and the egg log.
 
 What is new in 1.3:
 - Light theme: a white day palette for the whole app (MORE > DISPLAY > Light theme), dark night ink stays the default.

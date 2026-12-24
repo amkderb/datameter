@@ -75,8 +75,10 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
             FieldLabel("MONTHLY QUOTA (MB)")
             PField(quotaText, { quotaText = it.filter { ch -> ch.isDigit() } }, "750", numeric = true)
             Spacer(Modifier.height(8.dp))
-            FieldLabel("RENEWS ON DAY (1-28)")
+            FieldLabel("RENEWS ON DAY (1-31)")
             PField(renewText, { renewText = it.filter { ch -> ch.isDigit() } }, "10", numeric = true)
+            Spacer(Modifier.height(4.dp))
+            Text("Any day 1-31. Days 29-31 use the last day of shorter months.", color = C.Muted, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             PButton("SAVE PLAN", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
                 val q = quotaText.toIntOrNull() ?: app.quotaMb

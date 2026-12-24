@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.widget.RemoteViews
 import org.json.JSONObject
 
@@ -21,6 +22,14 @@ class MeterWidget : AppWidgetProvider() {
         fun build(ctx: Context): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_datameter)
             val p = ctx.getSharedPreferences("datameter_snap", Context.MODE_PRIVATE)
+            val light = p.getBoolean("light", false)
+            if (light) {
+                rv.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_light)
+                rv.setTextColor(R.id.widget_mode, AndroidColor.parseColor("#8A5E00"))
+                rv.setTextColor(R.id.widget_pct, AndroidColor.parseColor("#0B8A5F"))
+                rv.setTextColor(R.id.widget_left, AndroidColor.parseColor("#0B1B33"))
+                rv.setTextColor(R.id.widget_budget, AndroidColor.parseColor("#3D5570"))
+            }
             rv.setTextViewText(R.id.widget_left, p.getString("left", "—") + " left")
             rv.setTextViewText(R.id.widget_budget, "Today " + p.getString("today", "—") + " · budget " + p.getString("budget", "—"))
             rv.setTextViewText(R.id.widget_pct, p.getString("pct", "—"))

@@ -252,7 +252,7 @@ sleep 3
 dump_ui 02-more
 check "more plan" "PLAN" "$OUT/02-more.xml"
 check "more quota label" "MONTHLY QUOTA (MB)" "$OUT/02-more.xml"
-check "more renew label" "RENEWS ON DAY (1-28)" "$OUT/02-more.xml"
+check "more renew label" "RENEWS ON DAY (1-31)" "$OUT/02-more.xml"
 check "more save plan" "SAVE PLAN" "$OUT/02-more.xml"
 check "more demo toggle" "Demo data" "$OUT/02-more.xml"
 scroll_down
@@ -291,12 +291,42 @@ sleep 2
 dump_ui 03b-quickedit
 check_any "quick edit dialog" "QUICK EDIT PLAN" "$OUT/03b-quickedit.xml"
 check_any "quick edit quota field" "MONTHLY QUOTA (MB)" "$OUT/03b-quickedit.xml"
-check_any "quick edit renew field" "RENEWS ON DAY (1-28)" "$OUT/03b-quickedit.xml"
+check_any "quick edit renew field" "RENEWS ON DAY (1-31)" "$OUT/03b-quickedit.xml"
 tap_text "SAVE" exact || true
 sleep 3
 scroll_top
 dump_ui 03c-quickedit-saved
 check "quick edit closed" "DATA METER" "$OUT/03c-quickedit-saved.xml"
+# 1.4: quota presets in the quick edit dialog + low-data suggestion above 80% (set 250 MB, see the card, restore 750 MB)
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+dump_ui 03d-preset-dialog
+check_any "quick preset 250" "250 MB" "$OUT/03d-preset-dialog.xml"
+check_any "quick preset 1 GB" "1 GB" "$OUT/03d-preset-dialog.xml"
+tap_text "250 MB" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 3
+scroll_top
+dump_ui 03d-lowdata-top
+scroll_down
+sleep 1
+dump_ui 03d-lowdata-b
+scroll_down
+sleep 1
+dump_ui 03d-lowdata-c
+check_any "lowdata suggestion card" "LOW-DATA SUGGESTED" "$OUT/03d-lowdata-top.xml" "$OUT/03d-lowdata-b.xml" "$OUT/03d-lowdata-c.xml"
+check_any "lowdata suggest button" "TURN ON LOW-DATA" "$OUT/03d-lowdata-top.xml" "$OUT/03d-lowdata-b.xml" "$OUT/03d-lowdata-c.xml"
+shot 03-lowdata-suggest-shot 1
+scroll_top
+sleep 1
+tap_scroll "SET DATA LIMIT" 4 || true
+sleep 2
+tap_text "750 MB" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 3
+scroll_top
 
 # ---------- 3. add a bundle ----------
 tap_scroll "+ 500 MB bundle (15 EGP)" 5 || true
@@ -308,6 +338,8 @@ dump_ui 04-bundle-b
 check_any "bundle row added" "500 MB · 15 EGP" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml" "$OUT/03-home-demo-c.xml"
 check_any "bundle 24h button" "+ 500 MB · 24h only (15 EGP)" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
 check_any "bundle remove button" "REMOVE" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
+check_any "bundle left line 500" "Bundles left: 500 MB of 500 MB" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
+check_any "bundle left per bundle" "500 MB left" "$OUT/04-bundle.xml" "$OUT/04-bundle-b.xml"
 shot 04-bundle-shot 1
 # 1.3: custom bundle dialog
 tap_scroll "ADD CUSTOM BUNDLE" 3 || true
@@ -324,6 +356,7 @@ scroll_down
 sleep 1
 dump_ui 04d-custom-added-b
 check_any "custom bundle added total" "1000 MB bundles" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml"
+check_any "bundle left line total" "Bundles left: 1000 MB of 1000 MB" "$OUT/04d-custom-added.xml" "$OUT/04d-custom-added-b.xml"
 shot 04-custom-shot 1
 # 1.3: the 6 hour custom bundle is in its last 6 hours, so the ending-soon alert fires
 adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: bundle ending soon" > "$OUT/bundlenotif.txt" || true
@@ -336,6 +369,8 @@ sleep 2
 dump_ui 05-wifi
 check "wifi heading" "WI-FI THIS CYCLE" "$OUT/05-wifi.xml"
 check "wifi note" "doesn't count toward" "$OUT/05-wifi.xml"
+check "wifi pace stat" "WI-FI PACE" "$OUT/05-wifi.xml"
+check "wifi projected stat" "PROJECTED" "$OUT/05-wifi.xml"
 shot 05-wifi-shot 1
 
 # ---------- 5. BOTH tab ----------
@@ -345,6 +380,7 @@ dump_ui 06-both
 check "both heading" "COMBINED THIS CYCLE" "$OUT/06-both.xml"
 check "both mobile stat" "MOBILE" "$OUT/06-both.xml"
 check "both wifi stat" "WI-FI" "$OUT/06-both.xml"
+check "both wifi free line" "none of it touched" "$OUT/06-both.xml"
 shot 06-both-shot 1
 
 # ---------- 6. APPS ----------
@@ -371,6 +407,7 @@ dump_ui 07b-appdetail-b
 check_any "app detail daily chart" "THIS CYCLE · DAILY MOBILE MB" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
 check_any "app detail chart chips" "BOTH" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
 check_any "app detail alert limit" "ALERT LIMIT" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
+check_any "app detail avg line" "Dashed line" "$OUT/07b-appdetail.xml" "$OUT/07b-appdetail-b.xml"
 shot 07-appdetail-shot 1
 tap_text "← BACK" exact || true
 sleep 2
@@ -387,6 +424,20 @@ check_any "app limit shown in row" "alert at 100 MB" "$OUT/07-apps-limit-set.xml
 shot 07-apps-limit-shot 1
 adb shell dumpsys notification --noredact 2>/dev/null | grep -F "Data Meter: YouTube hit 100 MB" > "$OUT/appnotif.txt" || true
 if [ -s "$OUT/appnotif.txt" ]; then echo "app limit alert fired: YES" >> "$OUT/checks.txt"; else echo "app limit alert fired: NO" >> "$OUT/checks.txt"; fi
+# 1.4: LAST 7 DAYS card at the bottom of APPS
+scroll_top
+sleep 1
+scroll_down
+sleep 1
+dump_ui 07c-week-apps-1
+scroll_down
+sleep 1
+dump_ui 07c-week-apps-2
+scroll_down
+sleep 1
+dump_ui 07c-week-apps-3
+check_any "apps last 7 days card" "LAST 7 DAYS" "$OUT/07c-week-apps-1.xml" "$OUT/07c-week-apps-2.xml" "$OUT/07c-week-apps-3.xml"
+check_any "apps last 7 days note" "Top 5 apps over the last 7 days" "$OUT/07c-week-apps-1.xml" "$OUT/07c-week-apps-2.xml" "$OUT/07c-week-apps-3.xml"
 
 # ---------- 7. HISTORY ----------
 tap_text "HISTORY" exact || true
@@ -395,6 +446,7 @@ dump_ui 08-history
 check "history title" "HISTORY" "$OUT/08-history.xml"
 check "history daily" "THIS CYCLE · DAILY MOBILE MB" "$OUT/08-history.xml"
 check "history seven day" "Last 7 days" "$OUT/08-history.xml"
+check_any "history avg line note" "Dashed line" "$OUT/08-history.xml" "$OUT/08-history-wifi.xml"
 shot 08-history-shot 1
 # 1.2: daily chart network toggle
 tap_text "WI-FI" exact || true
@@ -414,16 +466,31 @@ dump_ui 08-history-c
 scroll_down
 sleep 1
 dump_ui 08-history-d
-check_any "history quota compare" "of 750 MB plan" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history week compare" "THIS WEEK vs LAST WEEK" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history hour heat" "TODAY BY HOUR" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history hour heat 24h" "23:00" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history cycle report" "CYCLE REPORT" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history rank" "vs the safe pace" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history best day" "BEST DAY" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history busiest app" "BUSIEST APP" "$OUT/08-history.xml" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
-check_any "history six" "LAST 6 CYCLES" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml"
+scroll_down
+sleep 1
+dump_ui 08-history-e
+HISTX="$OUT/08-history.xml $OUT/08-history-b.xml $OUT/08-history-c.xml $OUT/08-history-d.xml $OUT/08-history-e.xml"
+check_any "history quota compare" "of 750 MB plan" $HISTX
+check_any "history week compare" "THIS WEEK vs LAST WEEK" $HISTX
+check_any "history hour heat" "TODAY BY HOUR" $HISTX
+check_any "history hour heat 24h" "23:00" $HISTX
+check_any "history cycle report" "CYCLE REPORT" $HISTX
+check_any "history rank" "vs the safe pace" $HISTX
+check_any "history best day" "BEST DAY" $HISTX
+check_any "history busiest app" "BUSIEST APP" $HISTX
+check_any "history six" "LAST 6 CYCLES" "$OUT/08-history-b.xml" "$OUT/08-history-c.xml" "$OUT/08-history-d.xml" "$OUT/08-history-e.xml"
+check_any "history report card button" "SHARE REPORT CARD" $HISTX
 shot 08-history-report-shot 1
+# 1.4: share the report card PNG, dismiss the share sheet, check the file was written
+scroll_top
+sleep 1
+tap_scroll "SHARE REPORT CARD" 8 || true
+sleep 2
+adb shell input keyevent 4 || true
+sleep 1
+adb shell ls /sdcard/Android/data/$PKG/files/exports 2>/dev/null | tr -d '\r' > "$OUT/report_ls.txt" || true
+if [ ! -s "$OUT/report_ls.txt" ]; then adb shell run-as $PKG ls files/exports 2>/dev/null | tr -d '\r' > "$OUT/report_ls.txt" || true; fi
+if grep -qi "datameter-report" "$OUT/report_ls.txt"; then echo "report card png written: YES" >> "$OUT/checks.txt"; else echo "report card png written: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- 8. MORE / settings ----------
 tap_text "MORE" exact || true
@@ -448,7 +515,7 @@ check_any "more permissions" "PERMISSIONS" $MOREX
 check_any "more export" "EXPORT CSV" $MOREX
 check_any "more ask pally" "ASK PALLY ABOUT MY DATA" $MOREX
 check_any "more tips button" "WHAT USES DATA" $MOREX
-check_any "more about version" "DATA METER v1.3" $MOREX
+check_any "more about version" "DATA METER v1.4" $MOREX
 check_any "more apps csv" "APPS CSV" $MOREX
 check_any "more tile tip" "Quick Settings" $MOREX
 check_any "more display light" "Light theme" $MOREX
@@ -466,6 +533,8 @@ dump_ui 09g-light-on
 prefs_dump
 prefs_checks
 if [ "$(st_val ST_LIGHT)" = "True" ]; then echo "light theme persisted: YES" >> "$OUT/checks.txt"; else echo "light theme persisted: NO" >> "$OUT/checks.txt"; fi
+adb shell run-as "$PKG" cat shared_prefs/datameter_snap.xml 2>/dev/null | tr -d '\r' | grep -F 'name="light" value="true"' > "$OUT/snap_light.txt" || true
+if [ -s "$OUT/snap_light.txt" ]; then echo "widget light variant synced: YES" >> "$OUT/checks.txt"; else echo "widget light variant synced: NO" >> "$OUT/checks.txt"; fi
 shot 09-light-shot 1
 scroll_top
 sleep 1
@@ -480,7 +549,7 @@ tap_scroll "EGG LOG" 6 || true
 sleep 2
 dump_ui 09h-egglog
 check_any "egg log title" "EGG LOG" "$OUT/09h-egglog.xml"
-check_any "egg log counter" "/136" "$OUT/09h-egglog.xml"
+check_any "egg log counter" "/148" "$OUT/09h-egglog.xml"
 check_any "egg log hidden slots" "???" "$OUT/09h-egglog.xml"
 tap_text "← BACK" exact || true
 sleep 2

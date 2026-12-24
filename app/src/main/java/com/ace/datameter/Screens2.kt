@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +81,13 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
     val sum = sorted.sumOf { it.bytes(mode) }.coerceAtLeast(1L)
     var target by remember { mutableStateOf<AppUse?>(null) }
     var detail by remember { mutableStateOf<AppUse?>(null) }
+    var weekApps by remember { mutableStateOf<List<AppUse>?>(null) }
+
+    LaunchedEffect(app.demo, app.refreshedAt) {
+        val now = System.currentTimeMillis()
+        val start = parseDayStart(dayKey(now - 6L * 86400000L))
+        weekApps = withContext(Dispatchers.IO) { UsageRepo.perApp(app.appCtx, start, now, app.demo) }
+    }
 
     val open = detail
     if (open != null) {
@@ -140,6 +148,27 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text("Tap SET ALERT LIMIT on an app to get a notification when it passes that much mobile data in a cycle.", color = C.Muted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            DCard(modifier = Modifier.clickable { Eggs.fire(app, "week7_apps") }, accent = C.Cyan) {
+                SectionTitle("LAST 7 DAYS", if (weekApps == null) "reading..." else "mobile + wi-fi")
+                val wa = weekApps
+                if (wa == null) {
+                    Text("Reading the last 7 days...", color = C.Muted, fontSize = 12.sp)
+                } else {
+                    val sortedWeek = wa.sortedByDescending { it.mobile + it.wifi }.take(5)
+                    val sumWeek = wa.sumOf { it.mobile + it.wifi }
+                    if (sortedWeek.isEmpty() || sumWeek <= 0L) {
+                        Text("No usage recorded in the last 7 days.", color = C.Muted, fontSize = 12.sp)
+                    } else {
+                        for (i in sortedWeek.indices) {
+                            val a = sortedWeek[i]
+                            val total = a.mobile + a.wifi
+                            BarRow(a.name, fmtMb(total / 1048576.0), total.toFloat() / sumWeek.toFloat(), C.AppColors[i % C.AppColors.size], "mobile " + fmtMb(a.mobile / 1048576.0) + " · wi-fi " + fmtMb(a.wifi / 1048576.0))
+                        }
+                        Text("Top 5 apps over the last 7 days (mobile + wi-fi).", color = C.Muted, fontSize = 11.sp)
+                    }
+                }
             }
         }
     }
@@ -231,13 +260,14 @@ fun AppDetailScreen(app: MeterApp, target: AppUse, onBack: () -> Unit) {
             if (daily == null) {
                 Text("Reading this app's days...", color = C.Muted, fontSize = 12.sp)
             } else {
-                DailyChart(dayVals, true, when (chartMode) { 1 -> C.Cyan; 2 -> C.Gold; else -> C.Emerald }, Modifier.fillMaxWidth())
+                DailyChart(dayVals, true, when (chartMode) { 1 -> C.Cyan; 2 -> C.Gold; else -> C.Emerald }, Modifier.fillMaxWidth(), avgLine = avg.toFloat())
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(fmtDateShort(c.start), color = C.Dim, fontSize = 10.sp)
                     Text("peak " + fmtMb(peak.toDouble()), color = C.Muted, fontSize = 10.sp)
                     Text("today", color = C.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
+                Text("Dashed line = daily average.", color = C.Muted, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -261,6 +291,7 @@ fun AppDetailScreen(app: MeterApp, target: AppUse, onBack: () -> Unit) {
 @Composable
 fun HistoryScreen(app: MeterApp) {
     val rev = app.rev
+    val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val c = app.cycle(now)
     var chartMode by remember { mutableStateOf(0) }
@@ -314,7 +345,7 @@ fun HistoryScreen(app: MeterApp) {
                 PChip("WI-FI", chartMode == 1) { chartMode = 1 }
                 PChip("BOTH", chartMode == 2) { chartMode = 2 }
             }
-            DailyChart(values, true, when (chartMode) { 1 -> C.Cyan; 2 -> C.Gold; else -> C.Emerald }, Modifier.fillMaxWidth())
+            DailyChart(values, true, when (chartMode) { 1 -> C.Cyan; 2 -> C.Gold; else -> C.Emerald }, Modifier.fillMaxWidth(), avgLine = avgDay)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(fmtDateShort(c.start), color = C.Dim, fontSize = 10.sp)
@@ -322,7 +353,7 @@ fun HistoryScreen(app: MeterApp) {
                 Text("today", color = C.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Text("Last 7 days: " + fmtMb(avg7) + " a day average.", color = C.Muted, fontSize = 11.sp)
+            Text("Last 7 days: " + fmtMb(avg7) + " a day average. Dashed line = daily average.", color = C.Muted, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -385,6 +416,12 @@ fun HistoryScreen(app: MeterApp) {
                 if (busiest != null) "BUSIEST APP: " + busiest.name + " · " + fmtMb((busiest.mobile + busiest.wifi) / 1048576.0) else "BUSIEST APP: -",
                 color = C.Muted, fontSize = 11.sp
             )
+            Spacer(Modifier.height(8.dp))
+            PButton("SHARE REPORT CARD", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                Eggs.fire(app, "report_card")
+                val f = Exports.exportReportCard(app)
+                if (f != null) Exports.shareFile(ctx, f, "image/png")
+            }
         }
         Spacer(Modifier.height(10.dp))
 

@@ -184,6 +184,21 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 }
             }
 
+            if (!app.lowData && pct >= 0.8f) {
+                Spacer(Modifier.height(10.dp))
+                DCard(modifier = Modifier.clickable { Eggs.fire(app, "lowdata_suggest") }, accent = C.Orange) {
+                    Text("LOW-DATA SUGGESTED", color = C.Orange, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("You're at " + String.format(java.util.Locale.US, "%.0f", pct * 100) + "% of your " + fmtMb(totalQuota.toDouble()) + " this cycle. Turn on low-data mode to keep mobile data for messages only; Wi-Fi still works as usual.", color = C.Text, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    PButton("TURN ON LOW-DATA", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                        app.toggleLowData(true)
+                        Eggs.fire(app, "lowdata_on")
+                        scope.launch { app.refreshNow() }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
             val fc = forecast(usedMb, totalQuota.toDouble(), c, now)
             val ro = fc.runOutAt
@@ -209,15 +224,21 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
             DCard(accent = C.Emerald) {
                 SectionTitle("BUNDLES", "plan " + app.quotaMb + " MB")
                 val active = app.activeBundles(now)
+                val leftList = bundleLeftList(usedMb, app.quotaMb, active)
                 if (active.isEmpty()) {
                     Text("No add-on bundles this cycle.", color = C.Muted, fontSize = 12.sp)
                 }
-                for (b in active) {
+                for (pair in leftList) {
+                    val b = pair.first
+                    val bLeft = pair.second
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(b.mb.toString() + " MB · " + b.cost + " EGP", color = C.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
                         val expLabel = if (b.expiresAt > 0L && b.expiresAt - now < 48L * 3600000L) "expires " + fmtDateTimeShort(b.expiresAt) else "expires " + fmtDateShort(b.expiresAt)
-                        Text(expLabel, color = C.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(expLabel, color = C.Muted, fontSize = 11.sp)
+                            Text(fmtMb(bLeft) + " left", color = if (bLeft <= 0.0) C.Danger else C.Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
                         Text("REMOVE", color = C.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                             app.removeBundle(b.id)
                             Eggs.fire(app, "bundle_remove")
@@ -240,7 +261,11 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Spacer(Modifier.height(6.dp))
                 PGhostButton("ADD CUSTOM BUNDLE", C.Cyan, Modifier.fillMaxWidth()) { showCustom = true }
                 Spacer(Modifier.height(6.dp))
-                Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + app.bundleMb(now) + " MB bundles)", color = C.Muted, fontSize = 11.sp)
+                val bTotal = app.bundleMb(now)
+                val bLeft = app.bundleLeftMb(now)
+                Text("Bundles left: " + fmtMb(bLeft.toDouble()) + " of " + fmtMb(bTotal.toDouble()), color = if (bTotal > 0 && bLeft <= 0) C.Danger else C.Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { Eggs.fire(app, "bundle_left") })
+                Spacer(Modifier.height(2.dp))
+                Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + bTotal + " MB bundles)", color = C.Muted, fontSize = 11.sp)
             }
         }
 
@@ -250,6 +275,14 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatBox("THIS CYCLE", fmtMb(wifiMb), "since " + fmtDateShort(c.start), C.Cyan, Modifier.weight(1f))
                     StatBox("TODAY", fmtMb(todayWifiMb), "since midnight", C.Mint, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                val wifiElapsed = ((now - c.start) / 86400000.0).coerceAtLeast(0.5)
+                val wifiPace = wifiMb / wifiElapsed
+                val wifiProj = wifiPace * cycleDays(c)
+                Row(Modifier.fillMaxWidth().clickable { Eggs.fire(app, "wifi_proj") }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBox("WI-FI PACE", fmtMb(wifiPace) + "/day", "at this pace", C.Cyan, Modifier.weight(1f))
+                    StatBox("PROJECTED", fmtMb(wifiProj), "by renewal", C.Gold, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("Wi-Fi doesn't count toward your " + app.quotaMb + " MB mobile plan.", color = C.Muted, fontSize = 12.sp)
@@ -264,6 +297,8 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                     StatBox("WI-FI", fmtMb(wifiMb), "this cycle", C.Cyan, Modifier.weight(1f))
                     StatBox("TODAY", fmtMb(todayMb + todayWifiMb), "all networks", C.Gold, Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(6.dp))
+                Text("Wi-Fi carried " + fmtMb(wifiMb) + " this cycle and none of it touched your " + app.quotaMb + " MB plan.", color = C.Cyan, fontSize = 12.sp, modifier = Modifier.clickable { Eggs.fire(app, "both_saved") })
             }
         }
 
@@ -301,12 +336,26 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Text("QUICK EDIT PLAN", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("Your monthly mobile quota and the day it renews.", color = C.Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("QUICK PRESETS")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PChip("250 MB", qQuota == "250") { qQuota = "250" }
+                    PChip("500 MB", qQuota == "500") { qQuota = "500" }
+                    PChip("750 MB", qQuota == "750") { qQuota = "750" }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PChip("1 GB", qQuota == "1000") { qQuota = "1000" }
+                    PChip("2 GB", qQuota == "2000") { qQuota = "2000" }
+                    PChip("5 GB", qQuota == "5000") { qQuota = "5000" }
+                }
+                Spacer(Modifier.height(8.dp))
                 FieldLabel("MONTHLY QUOTA (MB)")
                 PField(qQuota, { qQuota = it.filter { ch -> ch.isDigit() } }, "750", numeric = true)
                 Spacer(Modifier.height(8.dp))
-                FieldLabel("RENEWS ON DAY (1-28)")
+                FieldLabel("RENEWS ON DAY (1-31)")
                 PField(qRenew, { qRenew = it.filter { ch -> ch.isDigit() } }, "10", numeric = true)
+                Spacer(Modifier.height(4.dp))
+                Text("Any day 1-31. Days 29-31 use the last day of shorter months.", color = C.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PButton("SAVE", C.Emerald, C.Ink, Modifier.weight(1f)) {

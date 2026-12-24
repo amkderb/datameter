@@ -284,7 +284,7 @@ fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
 }
 
 @Composable
-fun DailyChart(values: List<Float>, highlightLast: Boolean, color: Color, modifier: Modifier = Modifier) {
+fun DailyChart(values: List<Float>, highlightLast: Boolean, color: Color, modifier: Modifier = Modifier, avgLine: Float = 0f) {
     Canvas(modifier.fillMaxWidth().height(130.dp)) {
         val maxV = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
         val n = values.size.coerceAtLeast(1)
@@ -300,6 +300,21 @@ fun DailyChart(values: List<Float>, highlightLast: Boolean, color: Color, modifi
                 size = Size(bw, h.coerceAtLeast(1f)),
                 cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
             )
+        }
+        if (avgLine > 0f) {
+            val y = size.height - ((avgLine / maxV).coerceIn(0f, 1f) * (size.height - 6.dp.toPx()))
+            val dash = 7.dp.toPx()
+            val space = 5.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(
+                    color = C.Text.copy(alpha = 0.7f),
+                    start = Offset(x, y),
+                    end = Offset(minOf(x + dash, size.width), y),
+                    strokeWidth = 2.dp.toPx()
+                )
+                x += dash + space
+            }
         }
     }
 }
