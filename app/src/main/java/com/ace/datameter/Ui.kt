@@ -1,5 +1,7 @@
 package com.ace.datameter
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,9 +26,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,8 +51,22 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun DCard(modifier: Modifier = Modifier, accent: Color = C.Border, content: @Composable ColumnScope.() -> Unit) {
+    val bracket = C.Gold.copy(alpha = if (C.light) 0.6f else 0.55f)
     Column(
-        modifier.fillMaxWidth().background(C.Card, RoundedCornerShape(18.dp))
+        modifier.fillMaxWidth().drawBehind {
+            val len = 13.dp.toPx()
+            val sw = 2.dp.toPx()
+            val w = size.width
+            val h = size.height
+            drawLine(bracket, Offset(0f, len), Offset(0f, 0f), strokeWidth = sw)
+            drawLine(bracket, Offset(0f, 0f), Offset(len, 0f), strokeWidth = sw)
+            drawLine(bracket, Offset(w - len, 0f), Offset(w, 0f), strokeWidth = sw)
+            drawLine(bracket, Offset(w, 0f), Offset(w, len), strokeWidth = sw)
+            drawLine(bracket, Offset(0f, h - len), Offset(0f, h), strokeWidth = sw)
+            drawLine(bracket, Offset(0f, h), Offset(len, h), strokeWidth = sw)
+            drawLine(bracket, Offset(w - len, h), Offset(w, h), strokeWidth = sw)
+            drawLine(bracket, Offset(w, h), Offset(w, h - len), strokeWidth = sw)
+        }.background(C.Card, RoundedCornerShape(18.dp))
             .border(1.dp, accent, RoundedCornerShape(18.dp)).padding(14.dp),
         content = content
     )
@@ -135,6 +157,7 @@ fun PField(value: String, onChange: (String) -> Unit, placeholder: String, modif
 
 @Composable
 fun RingGauge(pct: Float, title: String, big: String, sub: String, color: Color, modifier: Modifier = Modifier) {
+    val animPct by animateFloatAsState(targetValue = pct.coerceIn(0f, 1f), animationSpec = tween(650), label = "ring")
     Box(modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(14.dp)) {
             val stroke = 16.dp.toPx()
@@ -142,7 +165,7 @@ fun RingGauge(pct: Float, title: String, big: String, sub: String, color: Color,
             val tl = Offset((size.width - d) / 2f, (size.height - d) / 2f)
             val sz = Size(d, d)
             drawArc(color = C.Border, startAngle = -90f, sweepAngle = 360f, useCenter = false, topLeft = tl, size = sz, style = Stroke(width = stroke, cap = StrokeCap.Round))
-            val sweep = 360f * pct.coerceIn(0f, 1f)
+            val sweep = 360f * animPct
             if (sweep > 0.5f) {
                 drawArc(color = color.copy(alpha = 0.22f), startAngle = -90f, sweepAngle = sweep, useCenter = false, topLeft = tl, size = sz, style = Stroke(width = stroke + 10.dp.toPx(), cap = StrokeCap.Round))
                 drawArc(color = color, startAngle = -90f, sweepAngle = sweep, useCenter = false, topLeft = tl, size = sz, style = Stroke(width = stroke, cap = StrokeCap.Round))
@@ -185,8 +208,8 @@ fun AlertPill(text: String, hit: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BarRow(name: String, right: String, frac: Float, color: Color, sub: String = "") {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+fun BarRow(name: String, right: String, frac: Float, color: Color, sub: String = "", onClick: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(30.dp).clip(CircleShape).background(color.copy(alpha = 0.22f))
@@ -291,11 +314,12 @@ fun gaugeColor(pct: Float): Color = when {
 @Composable
 fun BudgetBar(todayMb: Double, budgetMb: Double, modifier: Modifier = Modifier) {
     val safe = budgetMb.coerceAtLeast(0.1)
-    val frac = (todayMb / safe).toFloat()
+    val rawFrac = (todayMb / safe).toFloat()
+    val frac by animateFloatAsState(targetValue = rawFrac.coerceIn(0f, 1f), animationSpec = tween(500), label = "budget")
     val over = todayMb > budgetMb
     val col = when {
-        frac >= 1f -> C.Danger
-        frac >= 0.8f -> C.Orange
+        rawFrac >= 1f -> C.Danger
+        rawFrac >= 0.8f -> C.Orange
         else -> C.Mint
     }
     Column(modifier.fillMaxWidth()) {
@@ -316,5 +340,36 @@ fun BudgetBar(todayMb: Double, budgetMb: Double, modifier: Modifier = Modifier) 
         }
         Spacer(Modifier.height(3.dp))
         Text(fmtMb(todayMb) + " of " + fmtMb(budgetMb) + " today", color = C.Dim, fontSize = 10.sp)
+    }
+}
+
+@Composable
+fun HourHeat(values: List<Float>, modifier: Modifier = Modifier) {
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { started = true }
+    val anim by animateFloatAsState(targetValue = if (started) 1f else 0f, animationSpec = tween(450), label = "heat")
+    Canvas(modifier.fillMaxWidth().height(110.dp)) {
+        val maxV = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        val n = 24
+        val gap = 2.dp.toPx()
+        val bw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+        for (i in 0 until n) {
+            val v = if (i < values.size) values[i] / maxV else 0f
+            val h = (v * anim) * (size.height - 4.dp.toPx())
+            val x = i * (bw + gap)
+            val col = when {
+                v >= 0.8f -> C.Danger
+                v >= 0.55f -> C.Orange
+                v >= 0.3f -> C.Gold
+                else -> C.Cyan
+            }
+            val alpha = (0.18f + 0.82f * v).coerceIn(0.18f, 1f)
+            drawRoundRect(
+                color = col.copy(alpha = alpha),
+                topLeft = Offset(x, size.height - h.coerceAtLeast(2.dp.toPx())),
+                size = Size(bw, h.coerceAtLeast(2.dp.toPx())),
+                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            )
+        }
     }
 }

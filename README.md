@@ -8,7 +8,18 @@ A data usage meter for Android: tracks mobile data and Wi-Fi separately and merg
 - Numbers come from Android's NetworkStatsManager (Usage Access permission on this phone). A demo mode gives sample numbers for previews.
 - Android 11+ does not let a normal app switch mobile data off without root, so Data Meter warns you and gives a one-tap shortcut to the phone's data settings instead.
 - Builds: GitHub Actions `Build APK` publishes signed APKs to release `latest`; `Gauntlet` runs emulator UI tests.
-- Version 1.2 (versionCode 3).
+- Version 1.3 (versionCode 4).
+
+What is new in 1.3:
+- Light theme: a white day palette for the whole app (MORE > DISPLAY > Light theme), dark night ink stays the default.
+- System look: gold corner brackets on every card, animated usage ring and budget bar, animated hour heatmap.
+- Low-data mode: a switch on MORE and on METER that keeps mobile data for messages only and shows a red LOW-DATA card with a shortcut to the phone's data settings.
+- Quick edit plan: SET DATA LIMIT right on METER opens a small dialog for the monthly quota and renewal day.
+- Custom bundles: add any bundle you buy (MB, cost, hours); a bundle in its last 6 hours sends a "bundle ending soon" reminder.
+- App detail screen: tap any app for this cycle's mobile / wi-fi / total, a per-day chart with MOBILE / WI-FI / BOTH, last cycle's total and its own alert limit.
+- History extras: THIS WEEK vs LAST WEEK compare, TODAY BY HOUR heatmap (24 bars), and a CYCLE REPORT card with a pace rank (S to D), daily average, projected total, best day and busiest app.
+- CYCLES CSV export (last 12 cycles: start, end, mobile, wi-fi, total, plan) and SHARE SUMMARY.
+- 136 hidden eggs scattered across taps, tabs, toggles, exports and odd hours, with a daily hint in MORE and a full egg log (found ones scratched off, the rest stay hidden).
 
 What is new in 1.2:
 - Forecast card: at your current pace, the date you'll run out (or how much you'll finish with), and the safe daily pace.

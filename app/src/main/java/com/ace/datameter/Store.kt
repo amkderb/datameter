@@ -32,10 +32,14 @@ class MeterApp(ctx: Context) {
     var refreshing by mutableStateOf(false)
     var lastError by mutableStateOf("")
     var exportMsg by mutableStateOf("")
+    var eggsFound by mutableStateOf<Map<String, Long>>(emptyMap())
+    var lightTheme by mutableStateOf(false)
+    var lowData by mutableStateOf(false)
     var rev by mutableStateOf(0)
 
     init {
         load()
+        C.light = lightTheme
     }
 
     private fun load() {
@@ -80,6 +84,19 @@ class MeterApp(ctx: Context) {
             }
         }
         appLimits = al
+        val eg = HashMap<String, Long>()
+        val eo = o.optJSONObject("eggs")
+        if (eo != null) {
+            val it2 = eo.keys()
+            while (it2.hasNext()) {
+                val k = it2.next()
+                eg[k] = eo.optLong(k, 0L)
+            }
+        }
+        eggsFound = eg
+        lightTheme = o.optBoolean("lightTheme", false)
+        lowData = o.optBoolean("lowData", false)
+        C.light = lightTheme
     }
 
     fun stateJson(): JSONObject {
@@ -100,6 +117,11 @@ class MeterApp(ctx: Context) {
         val lo = JSONObject()
         for ((k, v) in appLimits) lo.put(k, v)
         o.put("appLimits", lo)
+        val eo = JSONObject()
+        for ((k, v) in eggsFound) eo.put(k, v)
+        o.put("eggs", eo)
+        o.put("lightTheme", lightTheme)
+        o.put("lowData", lowData)
         return o
     }
 
@@ -187,6 +209,17 @@ class MeterApp(ctx: Context) {
     fun savePlan(quota: Int, renew: Int) {
         quotaMb = quota.coerceIn(1, 1000000)
         renewDay = renew.coerceIn(1, 28)
+        bump()
+    }
+
+    fun toggleLight(v: Boolean) {
+        lightTheme = v
+        C.light = v
+        bump()
+    }
+
+    fun toggleLowData(v: Boolean) {
+        lowData = v
         bump()
     }
 
@@ -298,6 +331,18 @@ class MeterApp(ctx: Context) {
                 fired.add(roKey)
                 changed = true
                 Notifier.alert(appCtx, "Data Meter: running out early", "At this pace you'll finish your " + fmtMb(total) + " around " + fmtDay(ro) + ", " + daysBefore(c.end, ro) + " days before renewal. Keep under " + fmtMb(budget) + " a day to make it last.", 400)
+            }
+        }
+        for (b in activeBundles(now)) {
+            if (b.expiresAt > 0L) {
+                val rem = b.expiresAt - now
+                val bKey = c.key + "_bexp_" + b.id
+                if (rem in 1..(6L * 3600000L) && !fired.contains(bKey)) {
+                    fired.add(bKey)
+                    changed = true
+                    val leftTxt = if (rem >= 3600000L) (rem / 3600000L).toString() + "h" else (rem / 60000L).coerceAtLeast(1L).toString() + " min"
+                    Notifier.alert(appCtx, "Data Meter: bundle ending soon", b.mb.toString() + " MB bundle ends in " + leftTxt + ". It drops off your quota when it expires.", 600 + (b.id % 50).toInt())
+                }
             }
         }
         for ((pkg, lim) in appLimits) {

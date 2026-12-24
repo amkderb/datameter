@@ -3,6 +3,8 @@ package com.ace.datameter
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,16 +16,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -56,15 +65,25 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
     val todayWifiMb = app.todayWifi / 1048576.0
     val over = leftMb <= 0
     val fast = !over && todayMb > max(5.0, budget * 1.25)
+    var showLimit by remember { mutableStateOf(false) }
+    var qQuota by remember { mutableStateOf(app.quotaMb.toString()) }
+    var qRenew by remember { mutableStateOf(app.renewDay.toString()) }
+    var showCustom by remember { mutableStateOf(false) }
+    var cMb by remember { mutableStateOf("500") }
+    var cCost by remember { mutableStateOf("15") }
+    var cHours by remember { mutableStateOf("6") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("DATA METER", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
+                Text("DATA METER", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp, modifier = Modifier.clickable { Eggs.fire(app, "tap_title") })
                 val synced = if (app.refreshedAt > 0L) " · synced " + fmtTime(app.refreshedAt) else ""
                 Text(cycleLabel(c) + " · " + dLeft + " days left" + synced, color = C.Muted, fontSize = 12.sp)
             }
-            PGhostButton(if (app.refreshing) "…" else "SYNC", C.Mint) { scope.launch { app.refreshNow() } }
+            PGhostButton(if (app.refreshing) "…" else "SYNC", C.Mint) {
+                Eggs.fire(app, "sync")
+                scope.launch { app.refreshNow() }
+            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -97,7 +116,7 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
 
         if (mode == 0) {
             DCard(accent = if (over) C.Danger else if (pct >= 0.9f) C.Orange else C.Border) {
-                RingGauge(pct, "MOBILE USED", fmtMb(usedMb), "of " + fmtMb(totalQuota.toDouble()), gaugeColor(pct))
+                RingGauge(pct, "MOBILE USED", fmtMb(usedMb), "of " + fmtMb(totalQuota.toDouble()), gaugeColor(pct), Modifier.clickable { Eggs.fire(app, "tap_ring") })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatBox("LEFT", fmtMb(max(0.0, leftMb)), if (over) "over by " + fmtMb(-leftMb) else "this cycle", if (over) C.Danger else C.Mint, Modifier.weight(1f))
                     StatBox("TODAY", fmtMb(todayMb), "since midnight", if (fast) C.Orange else C.Gold, Modifier.weight(1f))
@@ -111,6 +130,20 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 }
                 Spacer(Modifier.height(10.dp))
                 BudgetBar(todayMb, budget)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PGhostButton("SET DATA LIMIT", C.Gold, Modifier.weight(1f)) {
+                        qQuota = app.quotaMb.toString()
+                        qRenew = app.renewDay.toString()
+                        showLimit = true
+                        Eggs.fire(app, "quick_edit")
+                    }
+                    PGhostButton(if (app.lowData) "LOW-DATA: ON" else "LOW-DATA: OFF", if (app.lowData) C.Danger else C.Muted, Modifier.weight(1f)) {
+                        app.toggleLowData(!app.lowData)
+                        if (app.lowData) Eggs.fire(app, "lowdata_on") else Eggs.fire(app, "lowdata_off")
+                        scope.launch { app.refreshNow() }
+                    }
+                }
             }
 
             if (over || fast) {
@@ -133,10 +166,28 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 }
             }
 
+            if (app.lowData && !over) {
+                Spacer(Modifier.height(10.dp))
+                DCard(accent = C.Danger) {
+                    Text("LOW-DATA MODE ON", color = C.Danger, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Keep mobile data for messages only: " + fmtMb(max(0.0, leftMb)) + " left, so " + fmtMb(budget) + " a day. Use Wi-Fi for video, updates and downloads.", color = C.Text, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PGhostButton("OPEN DATA SETTINGS", C.Gold, Modifier.weight(1f)) { openDataSettings(ctx) }
+                        PGhostButton("TURN OFF", C.Muted, Modifier.weight(1f)) {
+                            app.toggleLowData(false)
+                            Eggs.fire(app, "lowdata_off")
+                            scope.launch { app.refreshNow() }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
             val fc = forecast(usedMb, totalQuota.toDouble(), c, now)
             val ro = fc.runOutAt
-            DCard(accent = if (ro != null) C.Orange else C.Mint) {
+            DCard(modifier = Modifier.clickable { Eggs.fire(app, "forecast_tap") }, accent = if (ro != null) C.Orange else C.Mint) {
                 SectionTitle("FORECAST · AT THIS PACE", fmtMb(fc.paceMbPerDay) + "/day")
                 val elapsedMs = now - c.start
                 if (elapsedMs < 12L * 3600000L) {
@@ -169,6 +220,7 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                         Text(expLabel, color = C.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text("REMOVE", color = C.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                             app.removeBundle(b.id)
+                            Eggs.fire(app, "bundle_remove")
                             scope.launch { app.refreshNow() }
                         })
                     }
@@ -176,13 +228,17 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 Spacer(Modifier.height(6.dp))
                 PButton("+ 500 MB bundle (15 EGP)", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
                     app.addBundle(500, 15)
+                    Eggs.fire(app, "bundle_add")
                     scope.launch { app.refreshNow() }
                 }
                 Spacer(Modifier.height(6.dp))
                 PGhostButton("+ 500 MB · 24h only (15 EGP)", C.Gold, Modifier.fillMaxWidth()) {
                     app.addBundle(500, 15, 24)
+                    Eggs.fire(app, "bundle_24h")
                     scope.launch { app.refreshNow() }
                 }
+                Spacer(Modifier.height(6.dp))
+                PGhostButton("ADD CUSTOM BUNDLE", C.Cyan, Modifier.fillMaxWidth()) { showCustom = true }
                 Spacer(Modifier.height(6.dp))
                 Text("Total this cycle: " + fmtMb(totalQuota.toDouble()) + " (" + app.quotaMb + " MB plan + " + app.bundleMb(now) + " MB bundles)", color = C.Muted, fontSize = 11.sp)
             }
@@ -234,6 +290,69 @@ fun MeterScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit, onTips: () -> U
                 if (sorted.size > 5) {
                     Spacer(Modifier.height(4.dp))
                     Text("+" + (sorted.size - 5) + " more apps on the APPS tab", color = C.Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+
+    if (showLimit) {
+        Dialog(onDismissRequest = { showLimit = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp).background(C.Card, RoundedCornerShape(18.dp)).border(1.dp, C.Gold, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                Text("QUICK EDIT PLAN", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("Your monthly mobile quota and the day it renews.", color = C.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("MONTHLY QUOTA (MB)")
+                PField(qQuota, { qQuota = it.filter { ch -> ch.isDigit() } }, "750", numeric = true)
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("RENEWS ON DAY (1-28)")
+                PField(qRenew, { qRenew = it.filter { ch -> ch.isDigit() } }, "10", numeric = true)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PButton("SAVE", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                        val q = qQuota.toIntOrNull() ?: app.quotaMb
+                        val r = qRenew.toIntOrNull() ?: app.renewDay
+                        app.savePlan(q, r)
+                        app.exportMsg = "Plan saved: " + app.quotaMb + " MB on day " + app.renewDay
+                        Eggs.fire(app, "plan_saved")
+                        showLimit = false
+                        scope.launch { app.refreshNow() }
+                    }
+                    PGhostButton("CANCEL", C.Muted, Modifier.weight(1f)) { showLimit = false }
+                }
+            }
+        }
+    }
+
+    if (showCustom) {
+        Dialog(onDismissRequest = { showCustom = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp).background(C.Card, RoundedCornerShape(18.dp)).border(1.dp, C.Gold, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                Text("CUSTOM BUNDLE", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("Add any bundle you buy: how many MB, what it cost, how many hours it lasts. 0 hours means the rest of the cycle. A bundle in its last 6 hours sends a reminder.", color = C.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("SIZE (MB)")
+                PField(cMb, { cMb = it.filter { ch -> ch.isDigit() } }, "500", numeric = true)
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("COST (EGP)")
+                PField(cCost, { cCost = it.filter { ch -> ch.isDigit() } }, "15", numeric = true)
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("LASTS (HOURS, 0 = CYCLE)")
+                PField(cHours, { cHours = it.filter { ch -> ch.isDigit() } }, "6", numeric = true)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PButton("ADD", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                        val mb = cMb.toIntOrNull() ?: 0
+                        val co = cCost.toIntOrNull() ?: 0
+                        val h = cHours.toIntOrNull() ?: 0
+                        if (mb > 0) {
+                            app.addBundle(mb, co, h)
+                            Eggs.fire(app, "bundle_custom")
+                            showCustom = false
+                            scope.launch { app.refreshNow() }
+                        }
+                    }
+                    PGhostButton("CANCEL", C.Muted, Modifier.weight(1f)) { showCustom = false }
                 }
             }
         }

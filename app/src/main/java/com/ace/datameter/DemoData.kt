@@ -56,6 +56,23 @@ object DemoData {
         return m to w
     }
 
+    fun hourlyToday(): List<Pair<Long, Long>> {
+        val today = dayKey(System.currentTimeMillis())
+        val tot = dayBytes(today)
+        val weights = doubleArrayOf(0.4, 0.2, 0.1, 0.1, 0.1, 0.2, 0.5, 0.8, 1.0, 1.2, 1.4, 1.5, 1.8, 1.6, 1.7, 2.0, 2.2, 2.6, 3.0, 3.4, 3.2, 2.8, 2.0, 1.2)
+        val sum = weights.sum()
+        val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val out = ArrayList<Pair<Long, Long>>()
+        for (h in 0 until 24) {
+            if (h > hourNow) {
+                out.add(0L to 0L)
+                continue
+            }
+            out.add((tot.first * weights[h] / sum).toLong() to (tot.second * weights[h] / sum).toLong())
+        }
+        return out
+    }
+
     fun appsFor(mobile: Long, wifi: Long): List<AppUse> = apps.map {
         AppUse(it.uid, it.pkg, it.name, (mobile * it.wm).toLong(), (wifi * it.ww).toLong())
     }

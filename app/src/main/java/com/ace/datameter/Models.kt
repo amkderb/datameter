@@ -149,3 +149,25 @@ fun dailyMb(daily: Map<String, Pair<Long, Long>>, key: String, mode: Int): Doubl
     }
     return b / 1048576.0
 }
+
+fun cycleRank(usedMb: Double, quotaMb: Double, c: Cycle, now: Long): String {
+    val total = quotaMb.coerceAtLeast(1.0)
+    val span = (c.end - c.start).coerceAtLeast(86400000L).toDouble()
+    val elapsed = ((now - c.start).toDouble() / span).coerceIn(0.02, 1.0)
+    val ratio = (usedMb / total) / elapsed
+    return when {
+        ratio <= 0.75 -> "S"
+        ratio <= 0.95 -> "A"
+        ratio <= 1.10 -> "B"
+        ratio <= 1.35 -> "C"
+        else -> "D"
+    }
+}
+
+fun rankLabel(rank: String): String = when (rank) {
+    "S" -> "S · shadow pace, barely using data"
+    "A" -> "A · steady, under the safe pace"
+    "B" -> "B · on the edge of the budget"
+    "C" -> "C · running hot, slow down"
+    else -> "D · burning past the plan"
+}

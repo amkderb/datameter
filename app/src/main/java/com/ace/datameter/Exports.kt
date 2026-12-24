@@ -45,6 +45,35 @@ object Exports {
         }
     }
 
+    fun exportCyclesCsv(app: MeterApp): File? {
+        return try {
+            val f = File(dir(app.appCtx), "datameter-cycles-" + dayKey(System.currentTimeMillis()) + ".csv")
+            val now = System.currentTimeMillis()
+            val c0 = cycleFor(now, app.renewDay)
+            val list = ArrayList<Cycle>()
+            var cc = c0
+            for (i in 0 until 12) {
+                list.add(cc)
+                cc = prevCycle(cc, app.renewDay)
+            }
+            list.reverse()
+            val sb = StringBuilder("cycle_start,cycle_end,mobile_mb,wifi_mb,total_mb,plan_mb\n")
+            for (cy in list) {
+                val p = cycleBytes(app.daily, cy)
+                sb.append(dayKey(cy.start)).append(',')
+                    .append(dayKey(cy.end)).append(',')
+                    .append(String.format(Locale.US, "%.2f", p.first / 1048576.0)).append(',')
+                    .append(String.format(Locale.US, "%.2f", p.second / 1048576.0)).append(',')
+                    .append(String.format(Locale.US, "%.2f", (p.first + p.second) / 1048576.0)).append(',')
+                    .append(app.quotaMb).append('\n')
+            }
+            f.writeText(sb.toString())
+            f
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun csv(s: String): String {
         return if (s.contains(',') || s.contains('"')) "\"" + s.replace("\"", "\"\"") + "\"" else s
     }
@@ -68,6 +97,17 @@ object Exports {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             ctx.startActivity(Intent.createChooser(i, "Share Data Meter export").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun shareSummary(ctx: Context, text: String) {
+        try {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            ctx.startActivity(Intent.createChooser(i, "Share Data Meter summary").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Throwable) {
         }
     }

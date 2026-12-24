@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +52,7 @@ fun pallySummary(app: MeterApp): String {
 }
 
 @Composable
-fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
+fun MoreScreen(app: MeterApp, onTips: () -> Unit, onEggs: () -> Unit) {
     val rev = app.rev
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -93,10 +94,17 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
             SectionTitle("ALERTS & LIVE")
             SwitchRow("Live notification", "Ongoing % left + today's budget in the status bar", app.liveNotif) { v ->
                 app.toggleLiveNotif(v)
+                if (!v) Eggs.fire(app, "live_off")
                 scope.launch { app.refreshNow() }
             }
             SwitchRow("Demo data", "Sample numbers to preview the app (not real usage)", app.demo) { v ->
                 app.toggleDemo(v)
+                Eggs.fire(app, if (v) "demo_on" else "demo_off")
+                scope.launch { app.refreshNow() }
+            }
+            SwitchRow("Low-data mode", "Keeps mobile data for messages only and shows a danger card on METER", app.lowData) { v ->
+                app.toggleLowData(v)
+                Eggs.fire(app, if (v) "lowdata_on" else "lowdata_off")
                 scope.launch { app.refreshNow() }
             }
             Text("Alerts fire at 50%, 80%, 90%, when the quota runs out, when today's usage is over your daily budget, when the pace says you'll run out early, and for any per-app limit you set.", color = C.Muted, fontSize = 11.sp)
@@ -133,9 +141,20 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
         }
 
         Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Violet) {
+            SectionTitle("DISPLAY", if (app.lightTheme) "light" else "dark")
+            SwitchRow("Light theme", "White background and dark ink instead of the night palette", app.lightTheme) { v ->
+                app.toggleLight(v)
+                Eggs.fire(app, if (v) "light_on" else "light_off")
+            }
+            Text("The System look: night ink navy with cyan-gold panels and corner brackets, or the white day mode for bright rooms.", color = C.Muted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.height(10.dp))
         DCard(accent = C.Blue) {
             SectionTitle("DATA")
             PButton("EXPORT CSV", C.Emerald, C.Ink, Modifier.fillMaxWidth()) {
+                Eggs.fire(app, "csv")
                 val f = Exports.exportCsv(app)
                 if (f != null) {
                     app.exportMsg = "Saved CSV: " + f.name
@@ -151,6 +170,7 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
                     if (f != null) Exports.shareFile(ctx, f, "text/csv")
                 }
                 PGhostButton("BACKUP JSON", C.Gold, Modifier.weight(1f)) {
+                    Eggs.fire(app, "backup")
                     val f = Exports.exportBackup(app)
                     if (f != null) {
                         app.exportMsg = "Saved backup: " + f.name
@@ -169,6 +189,7 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PGhostButton("APPS CSV", C.Cyan, Modifier.weight(1f)) {
+                    Eggs.fire(app, "apps_csv")
                     val f = Exports.exportAppsCsv(app)
                     app.exportMsg = if (f != null) "Saved apps CSV: " + f.name else "Export failed"
                     app.rev += 1
@@ -179,15 +200,49 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PGhostButton("CYCLES CSV", C.Cyan, Modifier.weight(1f)) {
+                    Eggs.fire(app, "cycles_csv")
+                    val f = Exports.exportCyclesCsv(app)
+                    app.exportMsg = if (f != null) "Saved cycles CSV: " + f.name else "Export failed"
+                    app.rev += 1
+                }
+                PGhostButton("SHARE SUMMARY", C.Gold, Modifier.weight(1f)) {
+                    Eggs.fire(app, "share_summary")
+                    Exports.shareSummary(ctx, pallySummary(app))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            PGhostButton("SHARE CYCLES CSV", C.Cyan, Modifier.fillMaxWidth()) {
+                val f = Exports.exportCyclesCsv(app)
+                if (f != null) Exports.shareFile(ctx, f, "text/csv")
+            }
+            Spacer(Modifier.height(8.dp))
             PGhostButton("ASK PALLY ABOUT MY DATA", C.Gold, Modifier.fillMaxWidth()) {
+                Eggs.fire(app, "ask_pally")
                 Exports.shareText(ctx, pallySummary(app))
             }
         }
 
         Spacer(Modifier.height(10.dp))
+        DCard(accent = C.Gold) {
+            SectionTitle("EGG HUNT", Eggs.foundCount(app).toString() + " / " + Eggs.total)
+            Text("TODAY'S HINT", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(Eggs.dailyHint(app), color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { Eggs.fire(app, "egg_hint") })
+            Spacer(Modifier.height(8.dp))
+            PGhostButton("EGG LOG", C.Gold, Modifier.fillMaxWidth()) { onEggs() }
+            Spacer(Modifier.height(4.dp))
+            Text("Hidden eggs everywhere: taps, exports, toggles, odd hours. Found ones are scratched off in the log; the rest stay ???.", color = C.Muted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.height(10.dp))
         DCard(accent = C.Cyan) {
             SectionTitle("TIPS")
-            PGhostButton("WHAT USES DATA", C.Cyan, Modifier.fillMaxWidth()) { onTips() }
+            PGhostButton("WHAT USES DATA", C.Cyan, Modifier.fillMaxWidth()) {
+                Eggs.fire(app, "tips")
+                onTips()
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -222,6 +277,7 @@ fun MoreScreen(app: MeterApp, onTips: () -> Unit) {
                             val ok = app.importBackup(backupText)
                             if (ok) {
                                 app.exportMsg = "Backup restored"
+                                Eggs.fire(app, "restore_ok")
                                 showRestore = false
                                 scope.launch { app.refreshNow() }
                             } else {

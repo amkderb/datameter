@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Process
 import android.telephony.TelephonyManager
+import java.util.Calendar
 
 object UsageRepo {
     fun hasAccess(ctx: Context): Boolean {
@@ -116,6 +117,55 @@ object UsageRepo {
             val m = mob[uid] ?: 0L
             val w = wifi[uid] ?: 0L
             if (m + w > 0) out.add(AppUse(uid, pkg, labelFor(ctx, uid, pkg), m, w))
+        }
+        return out
+    }
+
+    fun perAppDaily(ctx: Context, uid: Int, shareM: Double, shareW: Double, start: Long, end: Long, demo: Boolean): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        val keys = dayKeysBetween(start, end)
+        if (demo) {
+            for (k in keys) {
+                val p = DemoData.dayBytes(k)
+                out.add((p.first * shareM).toLong() to (p.second * shareW).toLong())
+            }
+            return out
+        }
+        val now = System.currentTimeMillis()
+        for (k in keys) {
+            val ds = parseDayStart(k)
+            val de = minOf(ds + 86400000L, now)
+            if (ds >= now) {
+                out.add(0L to 0L)
+                continue
+            }
+            val m = queryRaw(ctx, ConnectivityManager.TYPE_MOBILE, ds, de)[uid] ?: 0L
+            val w = queryRaw(ctx, ConnectivityManager.TYPE_WIFI, ds, de)[uid] ?: 0L
+            out.add(m to w)
+        }
+        return out
+    }
+
+    fun hourlyToday(ctx: Context, demo: Boolean): List<Pair<Long, Long>> {
+        if (demo) return DemoData.hourlyToday()
+        val out = ArrayList<Pair<Long, Long>>()
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val dayStart = cal.timeInMillis
+        val now = System.currentTimeMillis()
+        for (h in 0 until 24) {
+            val s = dayStart + h * 3600000L
+            val e = minOf(s + 3600000L, now)
+            if (s >= now) {
+                out.add(0L to 0L)
+                continue
+            }
+            val m = queryRaw(ctx, ConnectivityManager.TYPE_MOBILE, s, e).values.sum()
+            val w = queryRaw(ctx, ConnectivityManager.TYPE_WIFI, s, e).values.sum()
+            out.add(m to w)
         }
         return out
     }

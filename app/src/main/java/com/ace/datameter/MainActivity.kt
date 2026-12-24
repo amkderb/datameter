@@ -65,12 +65,15 @@ fun MeterRoot(resumeTick: Int) {
         if (access || app.demo) scope.launch { app.refreshNow() }
     }
 
+    LaunchedEffect(Unit) { Eggs.timeCheck(app) }
+
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         if (!access && !app.demo && !demoFromAccess) {
             AccessScreen(
                 onCheck = { access = UsageRepo.hasAccess(ctx) },
                 onDemo = {
                     app.toggleDemo(true)
+                    Eggs.fire(app, "demo_on")
                     demoFromAccess = true
                     scope.launch { app.refreshNow() }
                 }
@@ -78,6 +81,7 @@ fun MeterRoot(resumeTick: Int) {
         } else {
             MainShell(app)
         }
+        EggOverlay()
     }
 }
 
@@ -96,15 +100,36 @@ fun MainShell(app: MeterApp) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (sub == "tips") {
                 TipsScreen(app) { sub = "" }
+            } else if (sub == "eggs") {
+                EggLogScreen(app) { sub = "" }
             } else {
+                val onMode: (Int) -> Unit = { m ->
+                    if (m != mode) {
+                        when (m) {
+                            1 -> Eggs.fire(app, "mode_wifi")
+                            2 -> Eggs.fire(app, "mode_both")
+                        }
+                        mode = m
+                    }
+                }
                 when (tab) {
-                    0 -> MeterScreen(app, mode, { mode = it }) { sub = "tips" }
-                    1 -> AppsScreen(app, mode) { mode = it }
+                    0 -> MeterScreen(app, mode, onMode) { sub = "tips" }
+                    1 -> AppsScreen(app, mode, onMode)
                     2 -> HistoryScreen(app)
-                    else -> MoreScreen(app) { sub = "tips" }
+                    else -> MoreScreen(app, { sub = "tips" }, { sub = "eggs" })
                 }
             }
         }
-        if (sub.isEmpty()) BottomNav(tab) { tab = it }
+        if (sub.isEmpty()) BottomNav(tab) { newTab ->
+            if (newTab != tab) {
+                when (newTab) {
+                    1 -> Eggs.fire(app, "tab_apps")
+                    2 -> Eggs.fire(app, "tab_history")
+                    3 -> Eggs.fire(app, "tab_more")
+                    0 -> Eggs.fire(app, "tab_meter")
+                }
+                tab = newTab
+            }
+        }
     }
 }

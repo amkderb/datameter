@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,8 +30,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+
+@Composable
+fun AppLimitDialog(app: MeterApp, name: String, pkg: String, current: Int?, onClose: () -> Unit) {
+    var text by remember { mutableStateOf((current ?: 100).toString()) }
+    val scope = rememberCoroutineScope()
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp).background(C.Card, RoundedCornerShape(18.dp)).border(1.dp, C.Gold, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("ALERT FOR " + name.uppercase(), color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Tell me when this app passes this many MB of mobile data in the cycle. One alert per cycle.", color = C.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            FieldLabel("LIMIT (MB)")
+            PField(text, { text = it.filter { ch -> ch.isDigit() } }, "100", numeric = true)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PButton("SET", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                    val v = text.toIntOrNull()
+                    if (v != null && v > 0 && pkg.isNotEmpty()) {
+                        app.setAppLimit(pkg, v)
+                        Eggs.fire(app, "limit_set")
+                    }
+                    onClose()
+                    scope.launch { app.refreshNow() }
+                }
+                if (app.appLimits.containsKey(pkg)) {
+                    PGhostButton("REMOVE", C.Danger, Modifier.weight(1f)) {
+                        app.removeAppLimit(pkg)
+                        Eggs.fire(app, "limit_remove")
+                        onClose()
+                        scope.launch { app.refreshNow() }
+                    }
+                }
+                PGhostButton("CANCEL", C.Muted, Modifier.weight(1f)) { onClose() }
+            }
+        }
+    }
+}
 
 @Composable
 fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
@@ -39,9 +79,13 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
     val sorted = app.apps.sortedByDescending { it.bytes(mode) }
     val sum = sorted.sumOf { it.bytes(mode) }.coerceAtLeast(1L)
     var target by remember { mutableStateOf<AppUse?>(null) }
-    var limitText by remember { mutableStateOf("100") }
-    var targetName by remember { mutableStateOf("") }
-    var targetPkg by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<AppUse?>(null) }
+
+    val open = detail
+    if (open != null) {
+        AppDetailScreen(app, open) { detail = null }
+        return
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("APPS", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
@@ -66,6 +110,8 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
                 Text("BIGGEST: " + top.name.uppercase(), color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(2.dp))
                 Text(fmtMb(top.bytes(mode) / 1048576.0) + " · " + ((top.bytes(mode) * 100.0 / sum).roundToInt()) + (when (mode) { 0 -> "% of mobile"; 1 -> "% of wi-fi"; else -> "% of all data" }), color = C.Text, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Tap any app for its detail screen with a per-day chart and last cycle's total.", color = C.Muted, fontSize = 11.sp)
             }
             Spacer(Modifier.height(10.dp))
             DCard {
@@ -76,7 +122,10 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
                     val appMb = a.mobile / 1048576.0
                     val overLim = lim != null && appMb >= lim.toDouble()
                     val sub = if (lim != null) "alert at " + lim + " MB · " + (if (overLim) "over it" else fmtMb(appMb) + " so far") else a.pkg
-                    BarRow(a.name, fmtMb(a.bytes(mode) / 1048576.0), a.bytes(mode).toFloat() / sum.toFloat(), C.AppColors[i % C.AppColors.size], sub)
+                    BarRow(a.name, fmtMb(a.bytes(mode) / 1048576.0), a.bytes(mode).toFloat() / sum.toFloat(), C.AppColors[i % C.AppColors.size], sub, onClick = {
+                        detail = a
+                        Eggs.fire(app, "app_detail")
+                    })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text(
                             if (lim == null) "SET ALERT LIMIT" else "EDIT LIMIT · " + lim + " MB",
@@ -84,9 +133,6 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                targetName = a.name
-                                targetPkg = a.pkg
-                                limitText = (lim ?: 100).toString()
                                 target = a
                             }.padding(horizontal = 6.dp, vertical = 4.dp)
                         )
@@ -100,33 +146,115 @@ fun AppsScreen(app: MeterApp, mode: Int, onMode: (Int) -> Unit) {
 
     val t = target
     if (t != null) {
-        Dialog(onDismissRequest = { target = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp).background(C.Card, RoundedCornerShape(18.dp)).border(1.dp, C.Gold, RoundedCornerShape(18.dp)).padding(16.dp)) {
-                Text("ALERT FOR " + targetName.uppercase(), color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 1.sp)
+        AppLimitDialog(app, t.name, t.pkg, app.appLimits[t.pkg]) { target = null }
+    }
+}
+
+@Composable
+fun AppDetailScreen(app: MeterApp, target: AppUse, onBack: () -> Unit) {
+    val rev = app.rev
+    val now = System.currentTimeMillis()
+    val c = app.cycle(now)
+    val keys = dayKeysBetween(c.start, now)
+    var chartMode by remember { mutableStateOf(0) }
+    var daily by remember(target.pkg) { mutableStateOf<List<Pair<Long, Long>>?>(null) }
+    var lastCycle by remember(target.pkg) { mutableStateOf<Pair<Long, Long>?>(null) }
+    var showLimit by remember { mutableStateOf(false) }
+    val totM = app.apps.sumOf { it.mobile }.coerceAtLeast(1L)
+    val totW = app.apps.sumOf { it.wifi }.coerceAtLeast(1L)
+
+    LaunchedEffect(target.pkg, app.demo) {
+        val shareM = target.mobile.toDouble() / totM
+        val shareW = target.wifi.toDouble() / totW
+        val d = withContext(Dispatchers.IO) {
+            UsageRepo.perAppDaily(app.appCtx, target.uid, shareM, shareW, c.start, now, app.demo)
+        }
+        val lc = withContext(Dispatchers.IO) {
+            val pc = prevCycle(c, app.renewDay)
+            val list = UsageRepo.perApp(app.appCtx, pc.start, pc.end, app.demo)
+            val hit = list.firstOrNull { it.pkg == target.pkg } ?: list.firstOrNull { it.uid == target.uid && target.pkg.isEmpty() }
+            if (hit == null) 0L to 0L else hit.mobile to hit.wifi
+        }
+        daily = d
+        lastCycle = lc
+    }
+
+    val dayVals = ArrayList<Float>()
+    val dd = daily
+    for (i in keys.indices) {
+        val p = dd?.getOrNull(i)
+        val b = if (p == null) 0L else when (chartMode) {
+            0 -> p.first
+            1 -> p.second
+            else -> p.first + p.second
+        }
+        dayVals.add(b / 1048576.0f)
+    }
+    val peak = dayVals.maxOrNull() ?: 0f
+    val avg = if (dayVals.isEmpty()) 0.0 else dayVals.sum().toDouble() / dayVals.size
+    val lim = app.appLimits[target.pkg]
+    val lc = lastCycle
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            PGhostButton("← BACK", C.Mint) { onBack() }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("APP DETAIL", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = 1.5.sp)
+        Text(target.name, color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(target.pkg, color = C.Dim, fontSize = 11.sp)
+        Spacer(Modifier.height(10.dp))
+
+        DCard(accent = C.Gold) {
+            SectionTitle("THIS CYCLE", cycleLabel(c))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox("MOBILE", fmtMb(target.mobile / 1048576.0), "this cycle", C.Mint, Modifier.weight(1f))
+                StatBox("WI-FI", fmtMb(target.wifi / 1048576.0), "this cycle", C.Cyan, Modifier.weight(1f))
+                StatBox("TOTAL", fmtMb((target.mobile + target.wifi) / 1048576.0), "mobile + wi-fi", C.Gold, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (lc == null) "LAST CYCLE: reading..."
+                else "LAST CYCLE: " + fmtMb(lc.first / 1048576.0) + " mobile · " + fmtMb(lc.second / 1048576.0) + " wi-fi",
+                color = C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
+        DCard {
+            SectionTitle("THIS CYCLE · DAILY " + modeName(chartMode) + " MB", "avg " + fmtMb(avg))
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                PChip("MOBILE", chartMode == 0) { chartMode = 0 }
+                PChip("WI-FI", chartMode == 1) { chartMode = 1 }
+                PChip("BOTH", chartMode == 2) { chartMode = 2 }
+            }
+            if (daily == null) {
+                Text("Reading this app's days...", color = C.Muted, fontSize = 12.sp)
+            } else {
+                DailyChart(dayVals, true, when (chartMode) { 1 -> C.Cyan; 2 -> C.Gold; else -> C.Emerald }, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                Text("Tell me when this app passes this many MB of mobile data in the cycle. One alert per cycle.", color = C.Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
-                FieldLabel("LIMIT (MB)")
-                PField(limitText, { limitText = it.filter { ch -> ch.isDigit() } }, "100", numeric = true)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PButton("SET", C.Emerald, C.Ink, Modifier.weight(1f)) {
-                        val v = limitText.toIntOrNull()
-                        if (v != null && v > 0 && targetPkg.isNotEmpty()) app.setAppLimit(targetPkg, v)
-                        target = null
-                        scope.launch { app.refreshNow() }
-                    }
-                    if (app.appLimits.containsKey(targetPkg)) {
-                        PGhostButton("REMOVE", C.Danger, Modifier.weight(1f)) {
-                            app.removeAppLimit(targetPkg)
-                            target = null
-                            scope.launch { app.refreshNow() }
-                        }
-                    }
-                    PGhostButton("CANCEL", C.Muted, Modifier.weight(1f)) { target = null }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(fmtDateShort(c.start), color = C.Dim, fontSize = 10.sp)
+                    Text("peak " + fmtMb(peak.toDouble()), color = C.Muted, fontSize = 10.sp)
+                    Text("today", color = C.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+
+        DCard(accent = C.Cyan) {
+            SectionTitle("ALERT LIMIT")
+            Text(
+                if (lim == null) "No alert set for this app yet." else "Alert at " + lim + " MB of mobile data this cycle.",
+                color = C.Text, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            PButton(if (lim == null) "SET ALERT LIMIT" else "EDIT LIMIT", C.Emerald, C.Ink, Modifier.fillMaxWidth()) { showLimit = true }
+        }
+    }
+
+    if (showLimit) {
+        AppLimitDialog(app, target.name, target.pkg, app.appLimits[target.pkg]) { showLimit = false }
     }
 }
 
@@ -136,6 +264,7 @@ fun HistoryScreen(app: MeterApp) {
     val now = System.currentTimeMillis()
     val c = app.cycle(now)
     var chartMode by remember { mutableStateOf(0) }
+    var hourly by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     val keys = dayKeysBetween(c.start, now)
     val values = keys.map { dailyMb(app.daily, it, chartMode).toFloat() }
     val maxDay = values.maxOrNull() ?: 0f
@@ -154,9 +283,29 @@ fun HistoryScreen(app: MeterApp) {
     val maxCycle = (cyclePairs.maxOfOrNull { (it.first + it.second) / 1048576.0 } ?: 0.0).coerceAtLeast(1.0)
     val quota = app.quotaMb.toDouble()
 
+    // week comparison
+    val last7Keys = keys.takeLast(7)
+    val prev7Keys = keys.dropLast(7).takeLast(7)
+    val thisWeekMb = last7Keys.sumOf { dailyMb(app.daily, it, 0) }
+    val lastWeekMb = prev7Keys.sumOf { dailyMb(app.daily, it, 0) }
+
+    // cycle report
+    val usedM = app.usedMobileMb()
+    val rank = cycleRank(usedM, quota, c, now)
+    val bestKey = keys.maxByOrNull { dailyMb(app.daily, it, 0) }
+    val bestMb = if (bestKey != null) dailyMb(app.daily, bestKey, 0) else 0.0
+    val busiest = app.apps.maxByOrNull { it.mobile + it.wifi }
+    val fc = forecast(usedM, app.totalQuotaMb(now).toDouble(), c, now)
+    val elapsedDays = ((now - c.start) / 86400000.0).coerceAtLeast(1.0)
+    val avgThisCycle = usedM / elapsedDays
+
+    LaunchedEffect(rev, app.demo) {
+        hourly = withContext(Dispatchers.IO) { UsageRepo.hourlyToday(app.appCtx, app.demo) }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("HISTORY", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp)
-        Text("Daily bars and the last 6 cycles", color = C.Muted, fontSize = 12.sp)
+        Text("Daily bars, week compare, hours and the last 6 cycles", color = C.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         DCard {
             SectionTitle("THIS CYCLE · DAILY " + modeName(chartMode) + " MB", "avg " + fmtMb(avgDay.toDouble()))
@@ -176,6 +325,69 @@ fun HistoryScreen(app: MeterApp) {
             Text("Last 7 days: " + fmtMb(avg7) + " a day average.", color = C.Muted, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
+
+        DCard(modifier = Modifier.clickable { Eggs.fire(app, "week_tap") }, accent = C.Cyan) {
+            SectionTitle("THIS WEEK vs LAST WEEK", "mobile, last 7 days")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox("THIS WEEK", fmtMb(thisWeekMb), "last 7 days", C.Mint, Modifier.weight(1f))
+                StatBox("LAST WEEK", fmtMb(lastWeekMb), "the 7 before", C.Muted, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            val diffTxt = if (lastWeekMb <= 0.01) {
+                if (thisWeekMb <= 0.01) "No mobile usage in the last two weeks." else "No last week to compare yet."
+            } else {
+                val pctDiff = ((thisWeekMb - lastWeekMb) / lastWeekMb * 100.0).roundToInt()
+                when {
+                    pctDiff > 2 -> "▲ " + pctDiff + "% more mobile data than last week."
+                    pctDiff < -2 -> "▼ " + (-pctDiff) + "% less mobile data than last week, good."
+                    else -> "About the same as last week."
+                }
+            }
+            Text(diffTxt, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(10.dp))
+
+        DCard(modifier = Modifier.clickable { Eggs.fire(app, "hours_tap") }, accent = C.Cyan) {
+            val hv = hourly
+            val peakHour = if (hv == null) -1 else hv.indices.maxByOrNull { hv[it].first + hv[it].second } ?: -1
+            SectionTitle("TODAY BY HOUR", if (peakHour >= 0) "peak " + peakHour.toString().padStart(2, '0') + ":00" else "24h")
+            if (hv == null) {
+                Text("Reading today's hours...", color = C.Muted, fontSize = 12.sp)
+            } else {
+                HourHeat(hv.map { (it.first + it.second) / 1048576.0f }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("00:00", color = C.Dim, fontSize = 10.sp)
+                    Text("12:00", color = C.Dim, fontSize = 10.sp)
+                    Text("23:00", color = C.Dim, fontSize = 10.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Bars grow and warm up with each hour's usage: cyan calm, gold warm, orange busy, red heavy.", color = C.Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        DCard(modifier = Modifier.clickable { Eggs.fire(app, "report_tap") }, accent = C.Gold) {
+            SectionTitle("CYCLE REPORT", cycleLabel(c))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox("RANK", rank, "vs the safe pace", C.Gold, Modifier.weight(1f))
+                StatBox("AVERAGE", fmtMb(avgThisCycle), "a day so far", C.Cyan, Modifier.weight(1f))
+                StatBox("PROJECTED", fmtMb(fc.projectedCycleMb), "by renewal", if (fc.projectedCycleMb > quota) C.Orange else C.Mint, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(rankLabel(rank), color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (bestKey != null) "BEST DAY: " + fmtDay(parseDayStart(bestKey)) + " · " + fmtMb(bestMb) else "BEST DAY: no days yet",
+                color = C.Muted, fontSize = 11.sp
+            )
+            Text(
+                if (busiest != null) "BUSIEST APP: " + busiest.name + " · " + fmtMb((busiest.mobile + busiest.wifi) / 1048576.0) else "BUSIEST APP: -",
+                color = C.Muted, fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
         DCard(accent = C.Emerald) {
             SectionTitle("LAST 6 CYCLES", "mobile + wi-fi")
             for (i in cycles.indices) {
